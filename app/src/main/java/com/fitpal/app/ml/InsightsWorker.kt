@@ -148,6 +148,10 @@ class InsightsWorker(
                 appendLine("WHAT YOU KNOW ABOUT THIS PERSON (background, so the tip fits their life; never quote it back):")
                 appendLine(com.fitpal.app.domain.model.CoachMemoryParser.promptBlock(memory, withIds = false))
             }
+            // What the overviews keep raising (2.19, spec 19 §9): the note mustn't lecture on it again.
+            runCatching {
+                com.fitpal.app.domain.CoachTopics.shortBlock(entry.reviewGenerator().coachTopics("daily", meal.date, meal.date, null))
+            }.getOrDefault("").takeIf { it.isNotBlank() }?.let { appendLine(it) }
         }.trimEnd()
         val prompt = FoodPrompts.mealCoachingTip(
             mealFoods, facts + "\n" + whenEaten(meal.timestamp, settings) + (if (about.isEmpty()) "" else "\n$about"), goal

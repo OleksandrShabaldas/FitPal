@@ -10,6 +10,8 @@ import org.json.JSONObject
  * coach's note and the meal planner read it.
  */
 enum class MemorySection(val id: String, val title: String, val hint: String) {
+    /** The coaching loop (2.19, docs/redesign/19): a recurring pattern, why it happens, what's tried, how it goes. */
+    WORKING("working", "What we're working on", "a pattern that keeps coming up, with why it happens, what you're trying and how it's going"),
     PATTERNS("patterns", "Patterns", "when and how they eat, how they keep their fast"),
     TRIGGERS("triggers", "What sets it off", "stress, tiredness, boredom, social or family meals, long days"),
     HELPS("helps", "What helps", "tools and habits that worked, and what didn't"),
@@ -21,6 +23,38 @@ enum class MemorySection(val id: String, val title: String, val hint: String) {
     }
 }
 
+/**
+ * Why a pattern keeps happening — the coach's read, or the user's (docs/redesign/19 §1). Each one calls for a
+ * different kind of help (§2), which the prompts describe.
+ */
+enum class CoachReason(val id: String, val label: String) {
+    KNOWLEDGE("knowledge", "Didn't know"),
+    HABIT("habit", "Habit"),
+    SITUATION("situation", "Situation"),
+    FEELINGS("feelings", "Feelings"),
+    CHOICE("choice", "Your choice"),
+    UNKNOWN("unknown", "Not sure yet");
+
+    companion object {
+        fun of(id: String?): CoachReason? = entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) }
+    }
+}
+
+/** How an approach on a "What we're working on" line is going. */
+enum class WorkStatus(val id: String, val label: String) {
+    TRYING("trying", "Trying"),
+    HELPING("helping", "Helping"),
+    NOT_HELPING("not_helping", "Not helping"),
+    DROPPED("dropped", "Dropped");
+
+    companion object {
+        fun of(id: String?): WorkStatus? {
+            val k = id?.trim()?.lowercase()?.replace(' ', '_')?.replace('-', '_') ?: return null
+            return entries.firstOrNull { it.id == k }
+        }
+    }
+}
+
 /** One line of the memory, as the coach and the page see it. */
 data class MemoryLine(
     val id: Long,
@@ -28,18 +62,31 @@ data class MemoryLine(
     val text: String,
     /** The day it came from ("2026-11-12"). */
     val sourceDate: String,
-    /** Written or edited by the user — the coach never changes or removes it. */
-    val mine: Boolean
+    /** Written or edited by the user — the coach never changes its words or removes it. */
+    val mine: Boolean,
+    /** "What we're working on" only: why it happens, what's being tried, how it's going. */
+    val reason: CoachReason? = null,
+    val approach: String? = null,
+    val status: WorkStatus? = null,
+    /** The user set [reason] themselves: the coach can't change it. */
+    val reasonMine: Boolean = false
 )
 
 /** The coach's changes to its memory from one overview — see [CoachMemoryParser]. */
 data class MemoryDiff(
     val add: List<Added> = emptyList(),
+    /** New words for a line, by id. */
     val update: Map<Long, String> = emptyMap(),
-    val remove: Set<Long> = emptySet()
+    val remove: Set<Long> = emptySet(),
+    /** Changes to a "What we're working on" line's why / approach / status, by id. */
+    val work: Map<Long, WorkChange> = emptyMap()
 ) {
-    data class Added(val section: MemorySection, val text: String, val date: String)
-    val isEmpty: Boolean get() = add.isEmpty() && update.isEmpty() && remove.isEmpty()
+    data class Added(
+        val section: MemorySection, val text: String, val date: String,
+        val reason: CoachReason? = null, val approach: String? = null, val status: WorkStatus? = null
+    )
+    data class WorkChange(val reason: CoachReason? = null, val approach: String? = null, val status: WorkStatus? = null)
+    val isEmpty: Boolean get() = add.isEmpty() && update.isEmpty() && remove.isEmpty() && work.isEmpty()
 }
 
 /**
@@ -55,6 +102,12 @@ object CoachMemoryParser {
 
     /** Most lines the memory keeps; extra additions beyond it are dropped. */
     const val MAX_LINES = 40
+
+    /** Most "What we're working on" lines at once (they count towards [MAX_LINES] too). */
+    const val MAX_WORKING = 6
+
+    /** An approach is one short phrase. */
+    const val MAX_APPROACH = 80
 
     /**
      * Split the `MEMORY:` line (the last line starting with it) off [text]: (what the user reads, the raw
@@ -79,12 +132,22 @@ object CoachMemoryParser {
         val byId = current.associateBy { it.id }
         fun clean(s: String) = s.replace(Regex("\\s+"), " ").trim().take(MAX_LINE)
 
+        fun approach(s: String) = s.replace(Regex("\\s+"), " ").trim().take(MAX_APPROACH)
         val update = mutableMapOf<Long, String>()
+        val work = mutableMapOf<Long, MemoryDiff.WorkChange>()
         o.optJSONArray("update")?.forEachObject { u ->
             val id = u.optLong("id", -1)
             val line = byId[id] ?: return@forEachObject
             val text = clean(u.optString("text"))
             if (!line.mine && text.isNotEmpty() && text != line.text) update[id] = text
+            // On a working line the coach may always move the approach and status (that's the loop), and the
+            // reason unless the user set it. Fields on any other line are ignored.
+            if (line.section == MemorySection.WORKING) {
+                val reason = CoachReason.of(u.optString("reason").ifBlank { null })?.takeIf { !line.reasonMine && it != line.reason }
+                val appr = approach(u.optString("approach")).ifEmpty { null }?.takeIf { it != line.approach }
+                val status = WorkStatus.of(u.optString("status").ifBlank { null })?.takeIf { it != line.status }
+                if (reason != null || appr != null || status != null) work[id] = MemoryDiff.WorkChange(reason, appr, status)
+            }
         }
         val remove = mutableSetOf<Long>()
         o.optJSONArray("remove")?.let { arr ->
@@ -96,16 +159,27 @@ object CoachMemoryParser {
         }
         val known = current.filter { it.id !in remove }.map { it.text.lowercase() }.toMutableSet()
         val room = (MAX_LINES - (current.size - remove.size)).coerceAtLeast(0)
+        var workingRoom = (MAX_WORKING - current.count { it.section == MemorySection.WORKING && it.id !in remove }).coerceAtLeast(0)
         val add = mutableListOf<MemoryDiff.Added>()
         o.optJSONArray("add")?.forEachObject { a ->
             if (add.size >= room) return@forEachObject
             val section = MemorySection.of(a.optString("section")) ?: return@forEachObject
             val text = clean(a.optString("text"))
-            if (text.isEmpty() || !known.add(text.lowercase())) return@forEachObject
+            if (text.isEmpty()) return@forEachObject
+            if (section == MemorySection.WORKING && workingRoom <= 0) return@forEachObject
+            if (!known.add(text.lowercase())) return@forEachObject
             val date = a.optString("date").trim().takeIf { Regex("\\d{4}-\\d{2}-\\d{2}").matches(it) } ?: fallbackDate
-            add += MemoryDiff.Added(section, text, date)
+            add += if (section == MemorySection.WORKING) {
+                workingRoom--
+                MemoryDiff.Added(
+                    section, text, date,
+                    reason = CoachReason.of(a.optString("reason").ifBlank { null }) ?: CoachReason.UNKNOWN,
+                    approach = approach(a.optString("approach")).ifEmpty { null },
+                    status = WorkStatus.of(a.optString("status").ifBlank { null }) ?: WorkStatus.TRYING
+                )
+            } else MemoryDiff.Added(section, text, date)
         }
-        return MemoryDiff(add, update - remove, remove)
+        return MemoryDiff(add, update - remove, remove, work - remove)
     }
 
     /** The memory as the prompts show it: by section, each line with its id and date; "their words" for theirs. */
@@ -117,7 +191,12 @@ object CoachMemoryParser {
             inSection.forEach { l ->
                 val id = if (withIds) "[${l.id}] " else ""
                 val whose = if (l.mine) ", their words" else ""
-                appendLine("- $id(${l.sourceDate}$whose) ${l.text}")
+                if (s == MemorySection.WORKING) {
+                    val why = "why: " + (l.reason ?: CoachReason.UNKNOWN).label.lowercase() + if (l.reasonMine) " (their words)" else ""
+                    val trying = l.approach?.let { " · trying: $it" } ?: ""
+                    val status = " · status: " + (l.status ?: WorkStatus.TRYING).label.lowercase()
+                    appendLine("- $id(since ${l.sourceDate}$whose) ${l.text} · $why$trying$status")
+                } else appendLine("- $id(${l.sourceDate}$whose) ${l.text}")
             }
         }
     }.trimEnd()

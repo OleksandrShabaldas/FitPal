@@ -562,6 +562,18 @@ class SettingsRepository @Inject constructor(
         _caffeinePlannerOpen.value = open
     }
 
+    private val _maintenanceWithActivity = MutableStateFlow(prefs.getBoolean(KEY_MAINTENANCE_WITH_ACTIVITY, false))
+    /**
+     * Analytics' Maintenance estimate card (2.19, the 1 Dec review #1): false = the resting estimate (your body
+     * just existing, no steps or workouts), true = with your usual activity. A tap flips it; remembered, backed up.
+     */
+    val maintenanceWithActivity: StateFlow<Boolean> = _maintenanceWithActivity
+
+    fun setMaintenanceWithActivity(on: Boolean) {
+        prefs.edit().putBoolean(KEY_MAINTENANCE_WITH_ACTIVITY, on).apply()
+        _maintenanceWithActivity.value = on
+    }
+
     // --- Home hero: the little drawer of food-limit + caffeine rings, open or closed ---
     // Persisted (not a remember) so it stays the way you left it across screens and restarts.
 
@@ -1342,6 +1354,7 @@ class SettingsRepository @Inject constructor(
         private const val KEY_CAFFEINE_DRINKS = "caffeine_drinks"
         private const val KEY_CAFFEINE_QUICK = "caffeine_quick_drinks"
         private const val KEY_CAFFEINE_PLANNER_OPEN = "caffeine_planner_open"
+        private const val KEY_MAINTENANCE_WITH_ACTIVITY = "maintenance_with_activity"
         // "hero_drawer_open" (the drawer's open/closed state) is no longer read — the strip replaced it.
         private const val KEY_HOME_STRIP_BIGGER = "home_strip_bigger"
         private const val KEY_HOME_STRIP_TIP = "home_strip_tip"

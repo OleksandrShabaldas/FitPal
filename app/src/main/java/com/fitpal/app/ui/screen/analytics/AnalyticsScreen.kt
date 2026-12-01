@@ -159,6 +159,9 @@ fun AnalyticsScreen(
     val fitnessGoal by viewModel.fitnessGoal.collectAsStateWithLifecycle()
     val lifetimeMaintenance by viewModel.lifetimeMaintenance.collectAsStateWithLifecycle()
     val maintenanceBreakdown by viewModel.maintenanceBreakdown.collectAsStateWithLifecycle()
+    val restingMaintenance by viewModel.restingMaintenance.collectAsStateWithLifecycle()
+    val maintenanceWithActivity by viewModel.maintenanceWithActivity.collectAsStateWithLifecycle()
+    val activityPerDay by viewModel.activityPerDay.collectAsStateWithLifecycle()
     val intakeDays by viewModel.intakeDays.collectAsStateWithLifecycle()
     val theoreticalBurnPerDay by viewModel.theoreticalBurnPerDay.collectAsStateWithLifecycle()
     val spotlight by viewModel.spotlight.collectAsStateWithLifecycle()
@@ -984,27 +987,36 @@ fun AnalyticsScreen(
                     // ---- Implied maintenance (insight only — does not change the budget) ----
                     // Always from the whole history, so it's the same number in every range.
                     "maintenance" -> lifetimeMaintenance?.let { maint -> item {
+                        // Resting (your body just existing) first, with activity a tap away (the 1 Dec review, #1).
+                        // The explainer moved behind the (i).
+                        val resting = restingMaintenance ?: maint
+                        val active = (maint - resting).coerceAtLeast(0)
                         ChartCard(
                             "Maintenance estimate", "",
                             highlight = highlight == "maintenance",
                             spotlight = spotlight, onToggleSpotlight = viewModel::toggleSpotlight,
-                            onClick = { showMaintenanceInfo = true },
-                            info = "What all your logged days and weigh-ins suggest you actually burn. " +
-                                "It's a rough estimate: it can still read high while you're losing weight quickly, " +
-                                "and settles as your weight steadies. It never changes your calorie goal."
+                            onClick = viewModel::flipMaintenance,
+                            onInfo = { showMaintenanceInfo = true }
                         ) {
-                            Text(
-                                "≈ ${"%,d".format(maint)} kcal/day",
-                                style = MaterialTheme.typography.headlineSmall, color = GoldLight
-                            )
-                            Text(
-                                if (calGoal > 0) "What you really burn, from your history · your goal is ${"%,d".format(calGoal)}"
-                                else "What you really burn, from your history",
-                                style = MaterialTheme.typography.bodySmall, color = CreamMuted
-                            )
+                            MaintenanceFace(withActivity = maintenanceWithActivity) { withActivity ->
+                                Column {
+                                    Text(
+                                        "≈ ${"%,d".format(if (withActivity) maint else resting)} kcal/day",
+                                        style = MaterialTheme.typography.headlineSmall, color = GoldLight
+                                    )
+                                    Text(
+                                        when {
+                                            !withActivity -> "At rest: what your body burns just existing, without steps or workouts"
+                                            active < 20 -> "With your usual activity: you've logged hardly any steps or workouts, so it's about the same"
+                                            else -> "With your usual activity: about ${"%,d".format(active)} kcal of steps and workouts a day on top"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall, color = CreamMuted
+                                    )
+                                }
+                            }
                             Spacer(Modifier.height(10.dp))
                             Text(
-                                "How it's worked out ›",
+                                if (maintenanceWithActivity) "Tap for the resting estimate" else "Tap to add your usual activity",
                                 style = MaterialTheme.typography.labelMedium, color = GoldLight
                             )
                         }
@@ -1114,6 +1126,7 @@ fun AnalyticsScreen(
                 estimate = est,
                 calGoal = calGoal,
                 theoreticalBurnPerDay = theoreticalBurnPerDay,
+                activityPerDay = activityPerDay,
                 onShowIntake = { showMaintenanceInfo = false; maintenanceDrill = "intake" },
                 onShowWeight = { showMaintenanceInfo = false; maintenanceDrill = "weight" },
                 onDismiss = { showMaintenanceInfo = false }

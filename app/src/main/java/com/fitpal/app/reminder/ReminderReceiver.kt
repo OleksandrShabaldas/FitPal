@@ -19,7 +19,6 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
 /**
@@ -63,26 +62,10 @@ class ReminderReceiver : BroadcastReceiver() {
         // An alarm armed before the coach was turned off (Settings → Features) stays quiet.
         if (kind.isOverview && !entryPoint(context).settingsRepository().coachEnabled.value) return
         if (kind.isOverview) {
+            // Written in a background job that Android lets finish; it posts "ready" only once the overview is
+            // saved, and stays quiet when there's nothing logged or it's already written (the 1 Dec review, #2 + #4).
             val (period, key) = overviewTarget(kind)
-            val pending = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val generator = entryPoint(context).reviewGenerator()
-                    // Nothing logged but water (the 4 Nov review, #3): no overview and no notification —
-                    // there's nothing to talk about. It can still be opened by hand from the Coach tab.
-                    val something = runCatching { generator.hasSomethingToReview(period, key) }.getOrDefault(true)
-                    if (something) {
-                        // Post the notification first (it always works, generating on open if needed),
-                        // then best-effort pre-generate so opening it is instant.
-                        postNotification(context, kind, Screen.AiReview.buildRoute(period, key), CHANNEL_OVERVIEWS, "AI overviews")
-                        withTimeoutOrNull(45_000) {
-                            runCatching { generator.generateAndCache(period, key) }
-                        }
-                    }
-                } finally {
-                    pending.finish()
-                }
-            }
+            OverviewWorker.enqueue(context, kind, period, key)
         } else if (kind == ReminderKind.WEIGHT) {
             // The weigh-in nudge opens the weigh-in itself (its own destination, so it can't get
             // lost on the way in) — but only if today's weight isn't logged yet, so we don't nag.
@@ -198,7 +181,6 @@ class ReminderReceiver : BroadcastReceiver() {
 
     companion object {
         private const val CHANNEL_REMINDERS = "fitpal_reminders"
-        private const val CHANNEL_OVERVIEWS = "fitpal_overviews"
         private const val NOTIF_LOG = 5202
         private const val NOTIF_KIND_BASE = 5220
         private const val NOTIF_EAT_OPEN = 5240

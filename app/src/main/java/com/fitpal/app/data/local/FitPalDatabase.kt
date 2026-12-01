@@ -62,7 +62,7 @@ import com.fitpal.app.data.local.entity.WeightEntryEntity
         UsdaFoodEntity::class,
         WeightEntryEntity::class
     ],
-    version = 36,
+    version = 37,
     exportSchema = true
 )
 abstract class FitPalDatabase : RoomDatabase() {
@@ -603,6 +603,16 @@ abstract class FitPalDatabase : RoomDatabase() {
                         "sourceDate TEXT NOT NULL, mine INTEGER NOT NULL DEFAULT 0, createdAt INTEGER NOT NULL, " +
                         "updatedAt INTEGER NOT NULL)"
                 )
+            }
+        }
+
+        /** 2.19 (the 1 Dec review, #3): "What we're working on" — why, what's tried, how it's going. */
+        val MIGRATION_36_37 = object : Migration(36, 37) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE coach_memory ADD COLUMN reason TEXT")
+                db.execSQL("ALTER TABLE coach_memory ADD COLUMN approach TEXT")
+                db.execSQL("ALTER TABLE coach_memory ADD COLUMN status TEXT")
+                db.execSQL("ALTER TABLE coach_memory ADD COLUMN reasonMine INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

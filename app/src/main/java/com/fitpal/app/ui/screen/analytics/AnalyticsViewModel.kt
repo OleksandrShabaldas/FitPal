@@ -437,6 +437,33 @@ class AnalyticsViewModel @Inject constructor(
         resting + ((stepCal + exCal) / days.size).toFloat()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0f)
 
+    /**
+     * Your logged activity per eaten day — step calories (trimmed by your setting) + workouts, averaged over the
+     * same eaten days as the intake. What Home adds on top of the base budget on an average day.
+     */
+    val activityPerDay: StateFlow<Float> = combine(
+        intakeDays, lifetimeStepBurn, lifetimeExerciseBurn, stepTrimPercent
+    ) { days, steps, ex, trim ->
+        if (days.isEmpty()) return@combine 0f
+        val dates = days.mapTo(HashSet()) { it.date }
+        val stepCal = steps.filter { it.date in dates }.sumOf { (it.caloriesBurned * (100 - trim) / 100f).toDouble() }
+        val exCal = ex.filter { it.date in dates }.sumOf { it.burned.toDouble() }
+        ((stepCal + exCal) / days.size).toFloat()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0f)
+
+    /**
+     * The resting maintenance (the 1 Dec review, #1): what your body burns just existing, without steps or
+     * workouts — the weight-based estimate minus your average logged activity. Null until the estimate exists.
+     */
+    val restingMaintenance: StateFlow<Int?> = combine(maintenanceBreakdown, activityPerDay) { est, active ->
+        est?.let { Math.round(it.maintenanceKcal - active).coerceIn(800, 6000) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** The card's side: resting (false, the default) or with activity. A tap flips it; remembered. */
+    val maintenanceWithActivity: StateFlow<Boolean> = settingsRepository.maintenanceWithActivity
+
+    fun flipMaintenance() = settingsRepository.setMaintenanceWithActivity(!maintenanceWithActivity.value)
+
     /** Just the final number (the card's headline + the "show maintenance" gate). */
     val lifetimeMaintenance: StateFlow<Int?> = maintenanceBreakdown
         .map { it?.maintenanceKcal }

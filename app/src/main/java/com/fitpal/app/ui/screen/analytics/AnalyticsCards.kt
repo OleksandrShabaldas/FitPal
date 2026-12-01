@@ -35,6 +35,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingFlat
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
@@ -54,6 +56,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -163,6 +167,8 @@ internal fun ChartCard(
     trailing: (@Composable () -> Unit)? = null,
     /** What the card shows and how it's worked out, behind an (i) next to the title. */
     info: String? = null,
+    /** Instead of [info]'s short sheet, the (i) runs this (e.g. opens the card's own explainer). */
+    onInfo: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     Column(
@@ -172,7 +178,7 @@ internal fun ChartCard(
             .combinedClickable(onClick = onClick, onLongClick = { onToggleSpotlight(title) })
             .padding(16.dp)
     ) {
-        CardHeader(title, subtitle, info, trailing)
+        CardHeader(title, subtitle, info, trailing, onInfo)
         Spacer(Modifier.height(10.dp))
         content()
     }
@@ -190,7 +196,8 @@ internal fun CardHeader(
     title: String,
     subtitle: String,
     info: String?,
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
+    onInfo: (() -> Unit)? = null
 ) {
     androidx.compose.foundation.layout.FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -199,7 +206,11 @@ internal fun CardHeader(
     ) {
         Row(Modifier.align(Alignment.CenterVertically).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = Cream)
-            if (info != null) com.fitpal.app.ui.component.InfoButton(title = title, text = info)
+            if (onInfo != null) {
+                Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onInfo), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Info, contentDescription = "About $title", tint = CreamMuted, modifier = Modifier.size(18.dp))
+                }
+            } else if (info != null) com.fitpal.app.ui.component.InfoButton(title = title, text = info)
         }
         if (trailing != null) {
             Box(Modifier.align(Alignment.CenterVertically)) { trailing() }
@@ -913,6 +924,8 @@ internal fun MaintenanceDialog(
     estimate: com.fitpal.app.domain.WeightTrend.MaintenanceEstimate,
     calGoal: Int,
     theoreticalBurnPerDay: Float,
+    /** Average logged steps + workouts per eaten day: the split between resting and with activity. */
+    activityPerDay: Float,
     onShowIntake: () -> Unit,
     onShowWeight: () -> Unit,
     onDismiss: () -> Unit
@@ -975,9 +988,19 @@ internal fun MaintenanceDialog(
                     },
                     style = MaterialTheme.typography.bodyMedium, color = Cream
                 )
+                // Resting vs with activity, the way Home thinks (the 1 Dec review, #1): Home's base target has no
+                // activity in it and adds your steps and workouts on top, so the target compares with the resting part.
+                val active = Math.round(activityPerDay).coerceIn(0, estimate.maintenanceKcal - 800)
+                val resting = estimate.maintenanceKcal - active
+                Text(
+                    "At rest, your body burns about ${"%,d".format(resting)} kcal/day. Your steps and workouts add " +
+                        "about ${"%,d".format(active)} on an average day, the same amount Home adds to your budget.",
+                    style = MaterialTheme.typography.bodySmall, color = CreamMuted
+                )
                 if (calGoal > 0) {
                     Text(
-                        "For comparison, your current target is ${"%,d".format(calGoal)} kcal/day.",
+                        "For comparison, your base target (before activity) is ${"%,d".format(calGoal)} kcal/day, " +
+                            "against ${"%,d".format(resting)} at rest.",
                         style = MaterialTheme.typography.bodySmall, color = CreamMuted
                     )
                 }
@@ -1255,4 +1278,42 @@ internal fun avgLabel(series: List<Float?>, unit: String): String {
     if (present.isEmpty()) return ""
     val avg = present.sum() / present.size
     return "avg ${avg.toInt()}${if (unit.isEmpty()) "" else " $unit"}/day"
+}
+
+/**
+ * The Maintenance card's number, resting ⇄ with activity (the 1 Dec review, #1). A short flip about the horizontal
+ * axis (out 120 ms, in 160 ms, ease-out), so it reads as the same card turning over rather than a new one. Reduce
+ * motion: a plain crossfade.
+ */
+@Composable
+internal fun MaintenanceFace(withActivity: Boolean, content: @Composable (Boolean) -> Unit) {
+    val still = com.fitpal.app.ui.theme.LookState.appearance.reduceMotion
+    // Only a tap turns the card; its first appearance (and a return to Analytics) shows it flat.
+    var flips by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var shown by remember { androidx.compose.runtime.mutableStateOf(withActivity) }
+    if (shown != withActivity) { shown = withActivity; flips++ }
+    androidx.compose.animation.AnimatedContent(
+        targetState = withActivity,
+        transitionSpec = {
+            if (still) {
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150))
+            } else {
+                val out = androidx.compose.animation.core.tween<Float>(120, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+                val inn = androidx.compose.animation.core.tween<Float>(160, delayMillis = 120, easing = androidx.compose.animation.core.LinearOutSlowInEasing)
+                (androidx.compose.animation.fadeIn(inn) + androidx.compose.animation.scaleIn(inn, initialScale = 0.96f)) togetherWith
+                    (androidx.compose.animation.fadeOut(out) + androidx.compose.animation.scaleOut(out, targetScale = 0.96f))
+            }
+        },
+        label = "maintenanceFace"
+    ) { side ->
+        if (still) content(side) else {
+            // The turn itself: each face starts edge-on and settles flat.
+            val turn = remember { androidx.compose.animation.core.Animatable(if (flips > 0) 70f else 0f) }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                turn.animateTo(0f, androidx.compose.animation.core.tween(220, delayMillis = 100, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+            }
+            Box(Modifier.graphicsLayer { rotationX = turn.value; cameraDistance = 12f * density }) { content(side) }
+        }
+    }
 }

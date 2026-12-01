@@ -242,6 +242,10 @@ interface MealLogDao {
     )
     fun getMealsForDay(date: String): Flow<List<DayMealRow>>
 
+    /** Move a whole meal to another day (and its eaten time with it) — the 1 Dec review, #6. */
+    @Query("UPDATE meal_logs SET date = :date, timestamp = :timestamp WHERE id = :mealLogId")
+    suspend fun moveMeal(mealLogId: Long, date: String, timestamp: Long)
+
     /** Move a whole meal to a new eaten time (same day) — the post-log time editor. */
     @Query("UPDATE meal_logs SET timestamp = :timestamp, timeSource = :timeSource WHERE id = :mealLogId")
     suspend fun updateMealTime(mealLogId: Long, timestamp: Long, timeSource: String?)

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -151,10 +152,28 @@ fun MealScreen(
     // Every dish starts open; these are the ones folded by hand.
     var folded by remember { mutableStateOf(emptySet<Long>()) }
 
+    // Moving the meal to another day (the 1 Dec review, #6): the day chip in "When and where", then Undo.
+    var movingDay by remember { mutableStateOf(false) }
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    LaunchedEffect(state.movedFrom) {
+        val from = state.movedFrom ?: return@LaunchedEffect
+        viewModel.clearMoved()
+        val label = com.fitpal.app.ui.component.logDateLabel(state.date)
+        val result = snackbar.showSnackbar("Moved to $label", actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Short)
+        if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) viewModel.moveToDate(from, undo = true)
+    }
+    if (movingDay) {
+        DatePickerDialog(
+            initialDate = state.date,
+            title = "Move to which day?",
+            confirmLabel = "Move here",
+            onConfirm = { date -> movingDay = false; viewModel.moveToDate(date) },
+            onDismiss = { movingDay = false }
+        )
+    }
     if (showDetails) {
         MealDetailsSheet(
-            // A logged meal moves to another day by copying, so no day choice here.
-            logDate = null, onPickDay = null,
+            logDate = state.date, onPickDay = { movingDay = true },
             eatenAt = state.eatenAt, onPickTime = viewModel::setMealTime,
             tags = state.tags, onToggleTag = viewModel::toggleMealContext,
             onDismiss = { showDetails = false }
@@ -492,6 +511,14 @@ fun MealScreen(
                     showLabelCamera = false
                     pickLabel.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
+            )
+        }
+        androidx.compose.material3.SnackbarHost(
+            snackbar, modifier = Modifier.align(Alignment.BottomCenter).then(Modifier.navigationBarsPadding()).padding(16.dp).padding(bottom = 56.dp)
+        ) { data ->
+            androidx.compose.material3.Snackbar(
+                snackbarData = data, containerColor = com.fitpal.app.ui.theme.OverlaySurface, contentColor = com.fitpal.app.ui.theme.Cream,
+                actionColor = com.fitpal.app.ui.theme.GoldLight, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
             )
         }
     }

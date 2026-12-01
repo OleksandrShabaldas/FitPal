@@ -651,7 +651,7 @@ object FoodJsonParser {
     private const val MAX_CHOICE_GROUPS = 3
     const val ON_DEVICE_CHOICE_GROUPS = 2
     /** Options per row, the dish's own item included. */
-    private const val MAX_CHOICE_OPTIONS = 4
+    private const val MAX_CHOICE_OPTIONS = 6
 
     /**
      * Read a dish's "choices" (docs/redesign/15): `[{"label","item","options":[item objects]}]` — a

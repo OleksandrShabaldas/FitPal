@@ -326,10 +326,12 @@ fun MealTypePills(selected: String, onSelected: (String) -> Unit, modifier: Modi
             val on = type == selected
             val shape = RoundedCornerShape(50)
             Box(
-                Modifier.weight(1f).height(40.dp).clip(shape)
+                // The Log bar's own frost under every pill, so the list scrolling behind can't show through (the
+                // 1 Dec review, #7); the picked one adds its gold tint and outline on top.
+                Modifier.weight(1f).height(40.dp).glass(shape).clip(shape)
                     .then(
                         if (on) Modifier.background(GoldLight.copy(alpha = 0.16f), shape).border(BorderStroke(1.dp, GoldLight.copy(alpha = 0.6f)), shape)
-                        else Modifier.glassSoft(shape)
+                        else Modifier
                     )
                     .clickable { onSelected(type) },
                 contentAlignment = Alignment.Center
@@ -370,7 +372,7 @@ fun FloatingBottomBox(
                 // Fully there above the controls, faint behind them (still visibly scrolling past).
                 drawRect(
                     brush = Brush.verticalGradient(
-                        0f to Color.Black, 1f to Color.Black.copy(alpha = 0.14f),
+                        0f to Color.Black, 1f to Color.Black.copy(alpha = 0.04f),
                         startY = size.height - barPx - fadePx, endY = size.height - barPx * 0.35f
                     ),
                     blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
@@ -387,7 +389,7 @@ fun FloatingBottomBox(
 }
 
 /** How far above the floating controls the list starts to fade. */
-private val FLOAT_FADE = 28.dp
+private val FLOAT_FADE = 60.dp
 
 /**
  * The note for the AI before the photo is analysed: always open (about four lines, growing as you

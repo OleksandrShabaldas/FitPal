@@ -12,6 +12,9 @@ import androidx.room.PrimaryKey
  *  - [section] = a [com.fitpal.app.domain.model.MemorySection] id ("triggers", …)
  *  - [sourceDate] = the day what it came from happened or was said ("2026-11-12")
  *  - [mine] = written or edited by the user: the coach reads it but never changes or removes it
+ *  - [reason] / [approach] / [status] / [reasonMine] = only on "What we're working on" lines (DB v37, the 1 Dec
+ *    review #3, docs/redesign/19): why the pattern happens, what's being tried, how it's going, and whether the
+ *    user set the reason (then the coach can't change it)
  */
 @Entity(tableName = "coach_memory")
 data class CoachMemoryEntity(
@@ -22,6 +25,11 @@ data class CoachMemoryEntity(
     val sourceDate: String,
     @ColumnInfo(defaultValue = "0")
     val mine: Boolean = false,
+    val reason: String? = null,
+    val approach: String? = null,
+    val status: String? = null,
+    @ColumnInfo(defaultValue = "0")
+    val reasonMine: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

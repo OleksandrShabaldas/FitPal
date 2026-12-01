@@ -20,15 +20,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import com.fitpal.app.ui.component.kit.FpAlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,16 +43,18 @@ import com.fitpal.app.data.local.entity.UsdaFoodEntity
 import com.fitpal.app.ui.component.BackdropTheme
 import com.fitpal.app.ui.component.DatePickerDialog
 import com.fitpal.app.ui.component.DietaryWarningDialog
-import com.fitpal.app.ui.component.EatenAtChip
 import com.fitpal.app.ui.component.FoodPortionEditor
 import com.fitpal.app.ui.component.GlassTopBar
 import com.fitpal.app.ui.component.GradientBackdrop
-import com.fitpal.app.ui.component.MealTotalRow
-import com.fitpal.app.ui.component.MealTypeSelector
-import com.fitpal.app.ui.component.logDateLabel
 import com.fitpal.app.ui.component.rememberFastingGuard
 import androidx.compose.ui.text.font.FontWeight
 import com.fitpal.app.ui.theme.Cream
+import com.fitpal.app.ui.component.FloatingBottomBox
+import com.fitpal.app.ui.component.LogBar
+import com.fitpal.app.ui.component.MealDetailsSheet
+import com.fitpal.app.ui.component.MealTimeLine
+import com.fitpal.app.ui.component.MealTypePills
+import androidx.compose.foundation.layout.PaddingValues
 import com.fitpal.app.ui.theme.CreamFaint
 import com.fitpal.app.ui.theme.CreamMuted
 import com.fitpal.app.ui.theme.GoldLight
@@ -77,6 +75,8 @@ fun ManualEntryScreen(
     val fastingGuard = rememberFastingGuard()
     val context = androidx.compose.ui.platform.LocalContext.current
     var showDatePicker by remember { mutableStateOf(false) }
+    var showDetails by remember { mutableStateOf(false) }
+    val tags by viewModel.tags.collectAsStateWithLifecycle()
     // A search result the user long-pressed and is confirming they want to hide from search.
     var foodToHide by remember { mutableStateOf<UsdaFoodEntity?>(null) }
 
@@ -99,6 +99,15 @@ fun ManualEntryScreen(
             confirmLabel = "Log here",
             onConfirm = { date -> showDatePicker = false; viewModel.setLogDate(date) },
             onDismiss = { showDatePicker = false }
+        )
+    }
+
+    if (showDetails) {
+        MealDetailsSheet(
+            logDate = logDate, onPickDay = { showDatePicker = true },
+            eatenAt = eatenAt, onPickTime = viewModel::pickEatenTime,
+            tags = tags, onToggleTag = viewModel::toggleTag,
+            onDismiss = { showDetails = false }
         )
     }
 
@@ -144,9 +153,14 @@ fun ManualEntryScreen(
                 }
             }
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            // The meal page's bottom (the 1 Dec review, #8): the list runs to the bottom and fades under the
+            // frosted meal pills and Log bar, instead of stopping above a band of stock buttons.
+            val listArea: @Composable (Modifier, androidx.compose.ui.unit.Dp) -> Unit = { fade, bottomPad ->
                 when {
-                    state.searchResults.isNotEmpty() -> LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                    state.searchResults.isNotEmpty() -> LazyColumn(
+                        modifier = Modifier.fillMaxSize().then(fade),
+                        contentPadding = PaddingValues(bottom = bottomPad)
+                    ) {
                         items(state.searchResults, key = { it.fdcId }) { food ->
                             SearchResultRow(
                                 food = food,
@@ -160,11 +174,16 @@ fun ManualEntryScreen(
 
                     state.draft.isNotEmpty() -> {
                         LazyColumn(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                            modifier = Modifier.fillMaxSize().then(fade),
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottomPad),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             item {
                                 Text("Your meal", style = MaterialTheme.typography.titleMedium, color = Cream, modifier = Modifier.padding(top = 8.dp))
+                            }
+                            // Day, time and tags in one line, as on the meal page; a tap opens "When and where".
+                            item {
+                                MealTimeLine(logDate, eatenAt, tags, onClick = { showDetails = true })
                             }
                             itemsIndexed(state.draft) { index, item ->
                                 FoodPortionEditor(
@@ -209,37 +228,26 @@ fun ManualEntryScreen(
                     }
                 }
             }
-
             if (state.draft.isNotEmpty()) {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    MealTotalRow(totalCalories = state.totalCalories, itemCount = state.draft.size)
-                    MealTypeSelector(selected = mealType, onSelected = viewModel::setMealType, modifier = Modifier.padding(bottom = 8.dp))
-                    OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                        Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Logging to: ${logDateLabel(logDate)}")
-                    }
-                    EatenAtChip(
-                        eatenAt = eatenAt,
-                        onPick = viewModel::pickEatenTime,
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    )
-                    Button(
-                        onClick = {
+                FloatingBottomBox(Modifier.weight(1f).fillMaxWidth(), content = { fade, bottomPad -> listArea(fade, bottomPad) }) {
+                    MealTypePills(mealType, viewModel::setMealType, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+                    LogBar(
+                        totalKcal = state.totalCalories.toInt(),
+                        status = if (state.isSaving) "Saving…" else null,
+                        actionLabel = "Log meal",
+                        actionEnabled = !state.isSaving,
+                        onAction = {
                             fastingGuard.attempt(
                                 isForToday = logDate == java.time.LocalDate.now(),
                                 eatenAt = eatenAt.time,
                                 intake = com.fitpal.app.domain.model.FastingIntake.of(state.draft.map { it.total.isDrink to it.total.calories })
                             ) { decision -> viewModel.logMeal(decision) }
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !state.isSaving
-                    ) {
-                        Icon(Icons.Default.Check, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (state.isSaving) "Saving…" else "Log meal")
-                    }
+                        modifier = Modifier
+                    )
                 }
+            } else {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) { listArea(Modifier, 0.dp) }
             }
         }
     }

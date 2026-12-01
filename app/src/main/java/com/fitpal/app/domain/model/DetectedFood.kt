@@ -139,7 +139,23 @@ fun DetectedFood.withChoice(group: Int, option: Int): DetectedFood? {
     if (idx < 0) return null
     val swapped = ingredients.toMutableList().apply { this[idx] = pick.copy(grams = ingredients[idx].grams) }
     val picked = choices.toMutableList().apply { this[group] = g.copy(selected = option) }
-    return copy(ingredients = swapped, choices = picked)
+    return copy(ingredients = swapped, choices = picked, label = renamedForChoice(label, now.name, pick.name))
+}
+
+/**
+ * The dish's name after a choice (the 1 Dec review, #5): "Chicken schnitzel with potatoes" → "Pork schnitzel with
+ * potatoes" when "Chicken schnitzel" is swapped for "Pork schnitzel". Only when the old option's whole name is in
+ * the dish name (word-bounded, any case); otherwise the name stays, so "Roast with gravy" never changes.
+ */
+internal fun renamedForChoice(dish: String, from: String, to: String): String {
+    val old = from.trim()
+    if (old.isEmpty() || to.isBlank()) return dish
+    val edge = "[\\p{L}\\p{N}]"
+    val m = Regex("(?i)(?<!$edge)" + Regex.escape(old) + "(?!$edge)").find(dish) ?: return dish
+    var name = to.trim()
+    // Keep the dish's own capitalisation at that spot: a name that started the dish stays capitalised.
+    name = if (m.range.first == 0) name.replaceFirstChar { it.uppercase() } else if (dish[m.range.first].isLowerCase()) name.replaceFirstChar { it.lowercase() } else name
+    return dish.replaceRange(m.range, name)
 }
 
 /**

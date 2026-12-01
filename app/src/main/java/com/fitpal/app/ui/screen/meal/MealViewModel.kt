@@ -90,7 +90,9 @@ data class MealUiState(
     val refiningItemId: Long? = null,
     val refineError: String? = null,
     /** One-shot confirmation after "copy to another day" — a toast, then cleared. */
-    val copyConfirmation: String? = null
+    val copyConfirmation: String? = null,
+    /** One-shot after moving the meal to another day: the day it came from, for the Undo bar; then cleared. */
+    val movedFrom: LocalDate? = null
 ) {
     /** Every tag on this meal, both rows. */
     val tags: Set<String> get() = com.fitpal.app.domain.model.MealContext.parse(context) + com.fitpal.app.domain.model.MealContext.parse(feelings)
@@ -256,6 +258,17 @@ class MealViewModel @Inject constructor(
     fun setMealTime(time: java.time.LocalTime) {
         viewModelScope.launch { mealRepository.updateMealTime(mealLogId, time) }
     }
+
+    /** Move the whole meal to [date], same clock time (the 1 Dec review, #6); the page offers Undo. */
+    fun moveToDate(date: LocalDate, undo: Boolean = false) {
+        if (date == _uiState.value.date) return
+        viewModelScope.launch {
+            val from = mealRepository.moveMealToDate(mealLogId, date) ?: return@launch
+            _uiState.update { it.copy(date = date, movedFrom = if (undo) null else from) }
+        }
+    }
+
+    fun clearMoved() = _uiState.update { it.copy(movedFrom = null) }
 
     /** Change this meal's category — all its dishes move together. */
     fun setMealType(type: String) {

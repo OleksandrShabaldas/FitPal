@@ -555,6 +555,23 @@ class MealRepository @Inject constructor(
         mealLogDao.updateMealTime(mealLogId, timestampFor(date, time), TimeSource.MANUAL.dbValue)
     }
 
+    /**
+     * Move a logged meal to [date], keeping its clock time (the 1 Dec review, #6). Everything counted per day
+     * (totals, food limits, water, caffeine, fasting verdicts) follows, since it's all read from the meal's day.
+     * Like a time edit it's free: no pass is spent or refunded, a "Log anyway" flag stays on the meal, and the
+     * coach's note stays (the user's choice). Returns the day it was on, for Undo; null if the meal is gone.
+     */
+    suspend fun moveMealToDate(mealLogId: Long, date: LocalDate): LocalDate? {
+        val from = mealLogDao.getMealDate(mealLogId) ?: return null
+        val meal = mealLogDao.getMealLogById(mealLogId) ?: return null
+        val clock = java.time.Instant.ofEpochMilli(meal.timestamp).atZone(ZoneId.systemDefault()).toLocalTime()
+        val to = date.toString()
+        if (to == from) return runCatching { LocalDate.parse(from) }.getOrNull()
+        mealLogDao.moveMeal(mealLogId, to, timestampFor(to, clock))
+        maybeNotifyDietary(to)
+        return runCatching { LocalDate.parse(from) }.getOrNull()
+    }
+
     // ---- Dietary rules: tagging, live totals, and the over-limit notification ----
 
     private fun enabledRuleKinds(): Set<DietaryRuleKind> =

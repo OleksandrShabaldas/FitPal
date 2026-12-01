@@ -98,6 +98,11 @@ class ManualEntryViewModel @Inject constructor(
     val eatenAt: StateFlow<EatenAt> = eatenAtState.value
     fun pickEatenTime(time: java.time.LocalTime) = eatenAtState.pick(time)
 
+    /** Where & who with / how you felt, from the same "When and where" sheet as the meal page (the 1 Dec review, #8). */
+    private val _tags = MutableStateFlow<Set<String>>(emptySet())
+    val tags: StateFlow<Set<String>> = _tags
+    fun toggleTag(tag: String) { _tags.value = com.fitpal.app.domain.model.MealContext.toggle(_tags.value, tag) }
+
     /** The fasting check's decision, held across the dietary-rule warning. */
     private var pendingDecision: LogDecision = LogDecision.NONE
 
@@ -266,7 +271,7 @@ class ManualEntryViewModel @Inject constructor(
         try {
             mealRepository.logItems(
                 items.map { it.total }, _mealType.value, date = logDateIso(),
-                meta = mealLogMeta(_logDate.value, eatenAtState.current, pendingDecision)
+                meta = mealLogMeta(_logDate.value, eatenAtState.current, pendingDecision, _tags.value)
             )
             _uiState.update { it.copy(isSaving = false, saved = true) }
         } catch (e: Exception) {

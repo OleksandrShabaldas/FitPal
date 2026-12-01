@@ -40,9 +40,12 @@ object FoodPrompts {
         meat, the cooking fat, fried or baked, the sauce, base or filling ("okroshka" doesn't say
         kefir or kvass, "pierogi" don't say the filling). A single-item food or a drink gets none:
         "choices":[]. Each choice: {"label":"<1-2 words: Meat, Fried in, Base, Filling, Sauce>",
-        "item":"<the name of the item in your items you guessed>","options":[2-4 item objects: your
-        guess first, then what people commonly use in THIS dish for that part instead]}. An option
-        REPLACES that one item: never an extra, never a "healthier" swap, never another dish.
+        "item":"<the name of the item in your items you guessed>","options":[3-5 item objects: your
+        guess first, then EVERY other one people commonly use in THIS dish for that part (for a meat
+        that's usually chicken, pork, turkey and beef, as fits the dish)]}. Name each the way a
+        person would say it ("Pork schnitzel", not "Pork cutlet") and never give the same thing
+        twice under two names. An option REPLACES that one item: never an extra, never a
+        "healthier" swap, never another dish.
         For each item set "waterMlPer100" = real water content per 100 ml/g (water=100, cola≈89,
         juice≈85, milk≈88; fruit/veg 80-96, soup 88-92, cooked grains 65-70, bread 35, cheese 37,
         nuts 4, oil 0). Estimate honestly for EVERY item, foods included.
@@ -79,9 +82,11 @@ object FoodPrompts {
           the cooking fat, fried or baked, a sauce, base or filling, the cheese (okroshka's base:
           kefir / kvass / water with sour cream; a pierogi filling). A single-item food or a drink
           gets none: []. Each {"label":"<1-2 words: Meat, Fried in, Base, Filling, Sauce>","item":"<the
-          item in your items you guessed>","options":[2-4 item objects, your guess first]}. An option
-          REPLACES that item: never an extra, never a healthier swap, never another dish; only what
-          is commonly used in exactly this dish.
+          item in your items you guessed>","options":[3-5 item objects, your guess first, then EVERY
+          other one commonly used in this dish for that part — for a meat usually chicken, pork,
+          turkey and beef as fits]}. Name each the way a person would say it ("Pork schnitzel", not
+          "Pork cutlet"); never the same thing twice under two names. An option REPLACES that item:
+          never an extra, never a healthier swap, never another dish.
         Each item, per 100 g/ml: name, grams (this item's weight), kcalPer100g, proteinPer100g,
         fatPer100g, carbsPer100g, fiberPer100g, waterMlPer100 (water 100, cola 89, juice 85,
         milk 88, fruit/veg 80-96, cooked grains 65-70, bread 35, cheese 37, oil 0), then micros:
@@ -243,8 +248,10 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
           or baked, a hidden filling (pierogi, dumplings, pies), a soup's base (okroshka: kefir / kvass
           / water with sour cream), a sauce, the cheese, tomato or red pepper. A single-item food or a
           drink gets none: []. Each {"label":"<1-2 words: Meat, Fried in, Filling, Base, Sauce>",
-          "item":"<the item in this dish's items you guessed>","options":[2-4 item objects, your guess
-          first]}. An option REPLACES that item: never an extra or a topping to add, never a
+          "item":"<the item in this dish's items you guessed>","options":[3-5 item objects, your guess
+          first, then EVERY other one commonly used in this dish for that part — for a meat usually
+          chicken, pork, turkey and beef as fits]}. Name each the way a person would say it ("Pork
+          schnitzel", not "Pork cutlet"); never the same thing twice under two names. An option REPLACES that item: never an extra or a topping to add, never a
           healthier swap, never another dish, never something the photo rules out (no brown rice
           when the rice is clearly white). Only what is commonly used in exactly this dish.
         - Mark drinks "isDrink":true (ml); solids false (g). Anything that is drunk — water, coffee, tea, juice, soda, energy drinks, milk, kefir, smoothies, shakes (protein shakes too), beer, wine, cocktails — is a DRINK: "isDrink":true, amount in ml. Every drink
@@ -287,8 +294,9 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
             part you can't be sure of from the photo that changes its nutrition most (which meat, the
             cooking fat, a hidden filling, a soup's base, a sauce, tomato or red pepper):
             {"label":"<Meat, Fried in, Filling, Base or Sauce>","item":"<the listed item you're unsure
-            about>","options":[2-4 item objects: that item first, then what people commonly use in THIS
-            dish instead]}. An option REPLACES that item: never an extra, never another dish, never
+            about>","options":[3-5 item objects: that item first, then every other one people commonly
+            use in THIS dish (a meat: chicken, pork, turkey, beef as fits), named as people say them,
+            never one thing twice]}. An option REPLACES that item: never an extra, never another dish, never
             something the photo rules out. A dish of one item gets "choices":[].
             NEVER suggest alcohol, plain water, or anything not actually eaten.
             Give each option a realistic per-100 nutrition (light soups 25-60 kcal/100g, oils ~880).
@@ -367,6 +375,28 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
     private fun coachingPrinciples(isDaily: Boolean): String {
         val scope = if (isDaily) "day" else "period"
         return """
+            COACH THE PERSON, NOT THE NUTRIENT — work out WHY before you advise:
+            - For every pattern that keeps coming up, decide why it happens, from their answers, the situation tags and
+              feelings on meals, WHAT YOU KNOW ABOUT THIS PERSON and how the pattern behaves (every day? only on some days,
+              in some settings, after some feelings?). The reasons: KNOWLEDGE (they don't know it matters or how),
+              HABIT (autopilot: same time, same food, without deciding), SITUATION (schedule, social events, travel, what's
+              available: out of their hands in the moment), FEELINGS (stress, boredom, tiredness, low mood, reward),
+              CHOICE (they know the trade-off and accept it), UNKNOWN (not enough to tell yet).
+            - Match the help to the reason. KNOWLEDGE: explain it ONCE, with the mechanism tied to their goal; after that
+              it is known. HABIT: an if-then plan ("when I sit down to lunch, the protein goes on first"), change what's in
+              reach, attach one small swap to something they already do. SITUATION: plan ahead for that setting, what to
+              pick when out / on the go / at someone's place, damage control instead of perfection, fit the rest of the
+              day around it. FEELINGS: name the trigger without judging, one tool for that moment. CHOICE: respect it and
+              plan the rest of the day around it; don't advise against it again unless it starts to block their goal,
+              and then say so once. UNKNOWN: don't advise on it yet; find out with the QUESTION.
+            - They are not forgetting the basics. A topic in WHAT YOU'VE BEEN SAYING is something they already know: never
+              explain it again (a few words at most). If it is NOT MOVING after several mentions, more reminders won't
+              help — the reason is probably not KNOWLEDGE: change the approach (or your read of the reason), or let it go
+              for now and say so.
+            - When you switch approach on something, say it in one plain sentence ("Reminding you about protein hasn't
+              helped, so let's try something different.").
+            - A situation tag or feeling on a meal is what happened. Work from it; never offer a different cause for that
+              meal (no "low fibre left you hungry" for a snack tagged Social or On the go).
             PRIORITIES — lead with the biggest story:
             - Decide what mattered most for their goal this $scope, starting from WHAT STOOD OUT. A meal far bigger
               than usual, an over-budget day, eating after the budget was used up, or a broken fast outranks a protein
@@ -399,8 +429,8 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
         return """
             FOCUS: <the single most useful thing to DO going forward, with a concrete example — a specific food, swap or habit>
             WATCH: <the single most important pattern or risk to keep an eye on, with why it matters and a concrete fix>
-            QUESTION: <ONE short, open question (under 20 words) about the biggest UNEXPLAINED moment in WHAT STOOD OUT — what led to it, what was going on, how they felt. Prefer the situation or feeling behind a choice over food preferences. A NEW topic, not one of your recent questions, and nothing their answers already told you. If nothing stood out, ask what would make the next $next easier.>
-            ANSWERS: <2-4 likely short answers they could tap, each under 6 words, separated by " | " — for a "why" question cover the real range, hunger AND emotional reasons, e.g. "Really hungry | Stressed | Bored | Social plans">
+            QUESTION (<purpose>): <ONE short question (under 20 words) that gets you what you need to coach them next. Pick the purpose first: understand = why something happened, ONLY for a stand-out moment or a working line whose reason is UNKNOWN and that no tag or answer explains; check = whether something you're trying actually happened this $next or period (ask about this period's follow-through, never quote their answer back); plan = a situation pattern that's likely to come up again ("Anything social coming up this week?"); barrier = what gets in the way of something you're trying that's NOT MOVING; try = agree one small experiment. Never the same purpose three times in a row (see QUESTIONS YOU ASKED RECENTLY), and nothing their answers already told you.>
+            ANSWERS: <2-4 short answers they could tap, each under 6 words, separated by " | ", fitting the purpose — understand: the real range of reasons, hunger AND emotional ("Really hungry | Stressed | Bored | Social plans"); check: "Most days | Sometimes | Not really | Forgot"; plan: "Yes, this weekend | Not this week | Not sure"; barrier: the likely obstacles ("No time | Not available | Don't like it | Forget"); try: "Yes, let's try | Maybe | No">
         """.trimIndent()
     }
 
@@ -455,9 +485,9 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
             - GIVE CREDIT before any correction. Name at least one real thing they did well — a good
               food choice, hitting protein, a smart improvised call on a disrupted day. Sensible
               choices under hard circumstances ARE a win; say so.
-            - EXPLAIN, don't just assert. When something matters, give the one-line MECHANISM and tie
-              it to THIS person's goal (e.g. "protein this high is what preserves muscle while you're
-              in a deficit"). They should leave understanding WHY, not just told what to do.
+            - WHY IT HAPPENS, THEN THE HELP THAT FITS (see COACH THE PERSON). Explain a mechanism only
+              for a KNOWLEDGE pattern you haven't explained before; for the rest, the help that fits
+              the reason.
             - THE ONE CHANGE THAT MOVES THEM FORWARD. Offer a single concrete, doable adjustment with a
               real example — a specific food, swap or habit for the moment that went wrong, grounded in
               THEIR data — framed as advice ("a strong option would be…"), not an order. If the day and
@@ -474,9 +504,9 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
               over-budget days often explain the whole $period.
             - WHAT'S WORKING. Name the genuine strengths and consistent good habits first — the
               patterns worth protecting.
-            - WHAT MATTERS AND WHY. Pick the one pattern that actually affects their goal and explain
-              the mechanism, so they understand the stakes — not just "eat more protein" but why it
-              matters for where they're trying to go.
+            - WHAT MATTERS AND WHY IT KEEPS HAPPENING. Pick the one pattern that actually affects their
+              goal, work out its reason (see COACH THE PERSON) and give the help that fits it. Explain
+              the mechanism only for a KNOWLEDGE pattern you haven't explained before.
             - THE ONE HIGH-LEVERAGE CHANGE. One concrete, doable shift for next $period with a real
               example from their own data — or "stay the course" if things are working. Never a
               checklist.
@@ -516,8 +546,8 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
               forced (improvised snacks, no time for real meals).
             - Give credit before correction. Be emotionally neutral about food — no moral judgments; a
               calorie-dense meal is just calorie-dense, not "bad".
-            - Explain the MECHANISM behind any advice and tie it to THIS user's goal — teach, don't
-              just tell.
+            - Explain a mechanism only when it's news to them (a KNOWLEDGE pattern not in WHAT YOU'VE
+              BEEN SAYING); otherwise coach the reason behind the pattern.
             - Read weight change against training: weight lost with little/no resistance work may be
               muscle, not just fat — say so; steady weight on a real deficit while training hard can be
               recomposition, not failure. A deficit that isn't showing on the scale is usually
@@ -533,8 +563,8 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
             - NEVER use: "fat-bomb", "solid win", "brilliant move", "treat yourself", "cheat day",
               "cheat meal", "guilty pleasure", "naughty", "clean eating", "be patient with yourself",
               "crushing it".
-            - Length: ${if (isDaily) "roughly 250–400 words" else "roughly 300–450 words"} of flowing
-              prose — thorough enough to actually explain, never padded.
+            - Length: ${if (isDaily) "80–150 words when this day brings nothing new (no stand-out moment in WHAT STOOD OUT, no working line that moved, no new answer): what kept it on track and at most one point, no lecture; up to ~300 words when something new happened" else "roughly 300–450 words"} of flowing
+              prose — never padded.
 
             After the prose (and BEFORE the MEMORY line if you were asked for one), output exactly these
             four lines — each on its own line. FOCUS and WATCH are each ONE sentence under ~30 words,
@@ -580,7 +610,8 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
               footnote. Don't recite numbers the user can already see.
             - Give credit before correction — name a real thing they did well, especially a smart
               choice forced by the day.
-            - Explain the MECHANISM behind what matters and tie it to their goal — teach, don't just tell.
+            - Work out WHY the pattern behind the story happens and give the help that fits it (COACH THE
+              PERSON). A mechanism only for a KNOWLEDGE pattern you haven't explained before.
             - Offer ONE concrete, doable change with a specific example from their own data — or say
               plainly that nothing needs changing.
             """.trimIndent()
@@ -591,8 +622,8 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
               against activity, and the weight trend against training. A few oversized meals or
               over-budget days in WHAT STOOD OUT often explain the whole $period.
             - What's working — the genuine strengths and consistent habits worth protecting.
-            - What matters and why — the one pattern that actually affects their goal, with the
-              mechanism spelled out.
+            - What matters and why it keeps happening — the one pattern that actually affects their
+              goal, its reason, and the help that fits it (a mechanism only if it's news to them).
             - ONE high-leverage change for next $period with a real example from their data, or "stay
               the course".
             """.trimIndent()
@@ -614,8 +645,8 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
 
             Coach, don't summarize. Never restate a number or food the user can already see unless you
             add meaning to it — every sentence must earn its place (an insight, a reason, or an action).
-            Give credit before correction. Explain the MECHANISM behind any advice and tie it to their
-            goal. Judge intake NET of activity/burn, and make an unusually active day the CENTRE of the
+            Give credit before correction. Explain a mechanism only when it's news to them; otherwise
+            coach the reason behind the pattern. Judge intake NET of activity/burn, and make an unusually active day the CENTRE of the
             story (credit the improvised choices it forced). Read weight against training (loss with
             little/no resistance work may be muscle; steady weight on a real deficit while training hard
             can be recomposition). A deficit not showing on the scale is usually water/glycogen (±0.5–1
@@ -632,7 +663,7 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
             ≠ "bad"). NEVER use: "fat-bomb", "solid win", "brilliant move", "treat yourself", "cheat
             day/meal", "guilty pleasure", "clean eating", "be patient with yourself". If nothing needs
             changing, say so and stop.
-            Length: ${if (isDaily) "roughly 250–400" else "roughly 300–450"} words of flowing prose, thorough but not padded.
+            Length: ${if (isDaily) "80–150 words when this day brings nothing new (no stand-out moment in WHAT STOOD OUT, no working line that moved, no new answer): what kept it on track and at most one point, no lecture; up to ~300 words when something new happened" else "roughly 300–450 words"} of flowing prose, never padded.
 
             After the prose (and BEFORE the MEMORY line if you were asked for one), output exactly these
             four lines. FOCUS and WATCH are each ONE sentence under ~30 words, grounded in a SPECIFIC

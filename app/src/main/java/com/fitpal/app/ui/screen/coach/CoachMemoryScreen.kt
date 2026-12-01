@@ -51,6 +51,12 @@ import androidx.lifecycle.viewModelScope
 import com.fitpal.app.data.repository.CoachMemoryRepository
 import com.fitpal.app.data.repository.SettingsRepository
 import com.fitpal.app.domain.model.CoachMemoryParser
+import com.fitpal.app.domain.model.CoachReason
+import com.fitpal.app.domain.model.WorkStatus
+import com.fitpal.app.ui.theme.FastingColor
+import com.fitpal.app.ui.theme.ScoreGreen
+import com.fitpal.app.ui.theme.ScoreRed
+import androidx.compose.foundation.border
 import com.fitpal.app.domain.model.MemoryLine
 import com.fitpal.app.domain.model.MemorySection
 import com.fitpal.app.ui.component.BackdropTheme
@@ -85,7 +91,9 @@ class CoachMemoryViewModel @Inject constructor(
     /** Profile → About your situation, shown as "In your own words". */
     val ownWords: StateFlow<String> = settings.personalContext
 
-    fun add(section: MemorySection, text: String) = viewModelScope.launch { memory.add(section, text) }
+    fun add(section: MemorySection, text: String, work: CoachMemoryRepository.WorkFields? = null) =
+        viewModelScope.launch { memory.add(section, text, work) }
+    fun editWork(id: Long, text: String, work: CoachMemoryRepository.WorkFields) = viewModelScope.launch { memory.editWork(id, text, work) }
     fun edit(id: Long, text: String) = viewModelScope.launch { memory.edit(id, text) }
     fun remove(line: MemoryLine) = viewModelScope.launch { memory.remove(line.id) }
     fun restore(line: MemoryLine) = viewModelScope.launch { memory.restore(line) }
@@ -144,14 +152,25 @@ fun CoachMemoryScreen(onBack: () -> Unit, viewModel: CoachMemoryViewModel = hilt
                             )
                             Text("Edit", style = MaterialTheme.typography.labelLarge, color = GoldLight, modifier = Modifier.padding(start = 10.dp))
                         }
-                        if (lines.isEmpty()) {
+                        // The coaching loop first (2.19, spec 19 §8): what keeps coming up, why, what's being tried.
+                        Divider()
+                        SectionLabel(MemorySection.WORKING.title)
+                        val working = lines.filter { it.section == MemorySection.WORKING }
+                        if (working.isEmpty()) {
+                            Text(
+                                "Nothing yet. When something keeps coming up, your coach will note why and what you're trying.",
+                                style = MaterialTheme.typography.bodyMedium, color = CreamMuted
+                            )
+                        }
+                        working.forEach { line -> WorkRow(line, onEdit = { editing = line }, onRemove = { remove(line) }) }
+                        if (lines.none { it.section != MemorySection.WORKING }) {
                             Divider()
                             Text(
                                 "Nothing else yet. Your coach adds to this after your overviews, from your answers.",
                                 style = MaterialTheme.typography.bodyMedium, color = CreamMuted
                             )
                         }
-                        MemorySection.entries.forEach { section ->
+                        MemorySection.entries.filter { it != MemorySection.WORKING }.forEach { section ->
                             val inSection = lines.filter { it.section == section }
                             if (inSection.isEmpty()) return@forEach
                             Divider()
@@ -175,16 +194,24 @@ fun CoachMemoryScreen(onBack: () -> Unit, viewModel: CoachMemoryViewModel = hilt
     }
 
     editing?.let { line ->
-        LineSheet(
-            title = "Edit", initial = line.text, section = null,
-            onSave = { text, _ -> viewModel.edit(line.id, text); editing = null },
-            onDismiss = { editing = null }
-        )
+        if (line.section == MemorySection.WORKING) {
+            WorkSheet(
+                title = "Edit", line = line,
+                onSave = { text, work -> viewModel.editWork(line.id, text, work); editing = null },
+                onDismiss = { editing = null }
+            )
+        } else {
+            LineSheet(
+                title = "Edit", initial = line.text, section = null,
+                onSave = { text, _, _ -> viewModel.edit(line.id, text); editing = null },
+                onDismiss = { editing = null }
+            )
+        }
     }
     if (adding) {
         LineSheet(
             title = "Add something yourself", initial = "", section = MemorySection.LIFE,
-            onSave = { text, section -> viewModel.add(section ?: MemorySection.LIFE, text); adding = false },
+            onSave = { text, section, work -> viewModel.add(section ?: MemorySection.LIFE, text, work); adding = false },
             onDismiss = { adding = false }
         )
     }
@@ -245,18 +272,24 @@ private fun SectionLabel(text: String) {
 @Composable
 private fun Divider() = androidx.compose.material3.HorizontalDivider(color = filmColor(0.08f))
 
-/** Edit a line, or write a new one (then [section] picks where it goes). Saving makes it yours. */
+/**
+ * Edit a line, or write a new one (then [section] picks where it goes). Saving makes it yours. Picking "What we're
+ * working on" adds its why / trying / how-it's-going fields.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LineSheet(
     title: String,
     initial: String,
     section: MemorySection?,
-    onSave: (String, MemorySection?) -> Unit,
+    onSave: (String, MemorySection?, CoachMemoryRepository.WorkFields?) -> Unit,
     onDismiss: () -> Unit
 ) {
     var text by remember { mutableStateOf(initial) }
     var picked by remember { mutableStateOf(section) }
+    var reason by remember { mutableStateOf<CoachReason?>(null) }
+    var approach by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf(WorkStatus.TRYING) }
     TrackerSheet(title = title, onDismiss = onDismiss) {
         if (section != null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -265,13 +298,149 @@ private fun LineSheet(
         }
         OutlinedTextField(
             value = text, onValueChange = { text = it.take(CoachMemoryParser.MAX_LINE) },
-            placeholder = { Text("One plain sentence") },
+            placeholder = { Text(if (picked == MemorySection.WORKING) "The pattern, e.g. Evening snacking after long days" else "One plain sentence") },
             minLines = 2, maxLines = 5,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth()
         )
-        Text("Your coach reads this but won't change it.", style = MaterialTheme.typography.bodySmall, color = CreamMuted)
+        if (picked == MemorySection.WORKING) {
+            WorkFieldsEditor(reason, { reason = it }, approach, { approach = it }, status, { status = it })
+        }
+        Text("Your coach reads this but won't change your words.", style = MaterialTheme.typography.bodySmall, color = CreamMuted)
         Spacer(Modifier.height(2.dp))
-        GoldButton("Save", onClick = { onSave(text, picked) }, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth())
+        GoldButton(
+            "Save",
+            onClick = {
+                val work = if (picked == MemorySection.WORKING) CoachMemoryRepository.WorkFields(reason, approach, status) else null
+                onSave(text, picked, work)
+            },
+            enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+/**
+ * One "What we're working on" line (2.19, spec 19 §8): the pattern, then the coach's read of why (violet; "· yours"
+ * when you set it), what's being tried, and how it's going, with the day it started. ⋯ edits or removes it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WorkRow(line: MemoryLine, onEdit: () -> Unit, onRemove: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val status = line.status ?: WorkStatus.TRYING
+    val dropped = status == WorkStatus.DROPPED
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(filmColor(0.04f))
+            .padding(start = 12.dp, top = 8.dp, bottom = 10.dp, end = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Text(
+                line.text, style = MaterialTheme.typography.bodyMedium,
+                color = if (dropped) CreamFaint else Cream, modifier = Modifier.weight(1f).padding(top = 5.dp)
+            )
+            Box {
+                Icon(
+                    Icons.Default.MoreHoriz, contentDescription = "More for this line", tint = CreamFaint,
+                    modifier = Modifier.size(32.dp).clip(CircleShape).clickable { menu = true }.padding(6.dp)
+                )
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
+                    DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() })
+                }
+            }
+        }
+        FlowRow(
+            Modifier.padding(end = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            val reason = line.reason ?: CoachReason.UNKNOWN
+            WorkChip("Why: ${reason.label}" + if (line.reasonMine) " · yours" else "", FastingColor, dropped)
+            line.approach?.takeIf { it.isNotBlank() }?.let { WorkChip("Trying: $it", CreamMuted, dropped) }
+            WorkChip(status.label, statusColor(status), dropped)
+            val since = runCatching { LocalDate.parse(line.sourceDate).format(DateTimeFormatter.ofPattern("d MMM")) }.getOrDefault(line.sourceDate)
+            Text(
+                "since $since", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = CreamFaint,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorkChip(text: String, color: androidx.compose.ui.graphics.Color, faded: Boolean) {
+    val c = if (faded) CreamFaint else color
+    Text(
+        text, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = c, maxLines = 2,
+        modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, c.copy(alpha = 0.4f), RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    )
+}
+
+private fun statusColor(status: WorkStatus): androidx.compose.ui.graphics.Color = when (status) {
+    WorkStatus.HELPING -> ScoreGreen
+    WorkStatus.NOT_HELPING -> ScoreRed
+    WorkStatus.TRYING -> CreamMuted
+    WorkStatus.DROPPED -> CreamFaint
+}
+
+/** Edit a working line: its words, why (six chips), what's being tried, and how it's going. */
+@Composable
+private fun WorkSheet(
+    title: String,
+    line: MemoryLine,
+    onSave: (String, CoachMemoryRepository.WorkFields) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var text by remember { mutableStateOf(line.text) }
+    var reason by remember { mutableStateOf(line.reason) }
+    var approach by remember { mutableStateOf(line.approach.orEmpty()) }
+    var status by remember { mutableStateOf(line.status ?: WorkStatus.TRYING) }
+    TrackerSheet(title = title, onDismiss = onDismiss) {
+        OutlinedTextField(
+            value = text, onValueChange = { text = it.take(CoachMemoryParser.MAX_LINE) },
+            placeholder = { Text("The pattern") },
+            minLines = 2, maxLines = 5,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            modifier = Modifier.fillMaxWidth()
+        )
+        WorkFieldsEditor(reason, { reason = it }, approach, { approach = it }, status, { status = it })
+        Text(
+            "Your words and the reason you pick stay yours. Your coach can still update what you're trying and how it's going.",
+            style = MaterialTheme.typography.bodySmall, color = CreamMuted
+        )
+        Spacer(Modifier.height(2.dp))
+        GoldButton(
+            "Save",
+            onClick = { onSave(text, CoachMemoryRepository.WorkFields(reason.takeIf { it != line.reason }, approach, status)) },
+            enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WorkFieldsEditor(
+    reason: CoachReason?, onReason: (CoachReason) -> Unit,
+    approach: String, onApproach: (String) -> Unit,
+    status: WorkStatus, onStatus: (WorkStatus) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("Why it happens")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CoachReason.entries.forEach { r -> SetupPill(r.label, selected = reason == r) { onReason(r) } }
+        }
+        SectionLabel("What we're trying")
+        OutlinedTextField(
+            value = approach, onValueChange = { onApproach(it.take(CoachMemoryParser.MAX_APPROACH)) },
+            placeholder = { Text("e.g. a protein snack before going out") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            modifier = Modifier.fillMaxWidth()
+        )
+        SectionLabel("How it's going")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            WorkStatus.entries.forEach { st -> SetupPill(st.label, selected = status == st) { onStatus(st) } }
+        }
     }
 }

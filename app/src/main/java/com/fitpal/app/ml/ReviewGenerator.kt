@@ -66,9 +66,11 @@ class ReviewGenerator @Inject constructor(
     suspend fun generateAndCache(
         period: String,
         key: String,
+        /** Write a new one even when one is saved; the saved one stays until the new one is ready. */
+        replace: Boolean = false,
         onProgress: (String) -> Unit = {}
     ): String? {
-        aiReviewRepository.get(period, key)?.let { return it.text }
+        if (!replace) aiReviewRepository.get(period, key)?.let { return it.text }
         if (!canGenerate()) return null
         return try {
             onProgress("Gathering your meals and totals…")
@@ -106,7 +108,12 @@ class ReviewGenerator @Inject constructor(
             val oldNotes = settingsRepository.habitSummary.value.trim()
             // Only ask for memory changes when there's something to fold in: new answers, the old notes,
             // or a week/month to learn patterns from. A plain daily overview spends no tokens on it.
-            val askMemory = pending.isNotEmpty() || oldNotes.isNotEmpty() || !isDaily
+            // …or something "What we're working on" is being tried, so a daily overview can move its status (2.19).
+            val trying = memory.any {
+                it.section == com.fitpal.app.domain.model.MemorySection.WORKING &&
+                    (it.status ?: com.fitpal.app.domain.model.WorkStatus.TRYING) == com.fitpal.app.domain.model.WorkStatus.TRYING
+            }
+            val askMemory = pending.isNotEmpty() || oldNotes.isNotEmpty() || !isDaily || trying
             val extraContext = buildExtraContext(period, key, from, to, isDaily, reviewLabel, rows, targets, meals, memory, pending, oldNotes, askMemory)
 
             val (rawReview, source) = pipeline.generateNutritionReviewWithSource(
@@ -276,6 +283,13 @@ class ReviewGenerator @Inject constructor(
                     appendLine(it)
                 }
 
+            // What the coach has been saying and whether it moved anything — computed, as fact (2.19, spec 19 §4).
+            runCatching { com.fitpal.app.domain.CoachTopics.promptBlock(coachTopics(period, key, to, targets)) }
+                .getOrDefault("").takeIf { it.isNotBlank() }?.let {
+                    appendLine()
+                    appendLine(it)
+                }
+
             // The coach's own earlier advice + the user's answers to its questions.
             runCatching { previousCoaching(period, key, to) }.getOrDefault("").takeIf { it.isNotBlank() }?.let {
                 appendLine()
@@ -304,6 +318,13 @@ class ReviewGenerator @Inject constructor(
             "situation, not the whole story) and write what it tells you about them — a trigger, a pattern, what " +
             "helps, their life right now — not a transcript of what they said. " +
             (if (isDaily) "" else "Add the patterns this period shows. ") +
+            "WHAT WE'RE WORKING ON (section \"working\", at most 6 lines): one line per pattern that keeps coming up and " +
+            "matters for their goal, with your read of WHY and what you're trying: add as {\"section\":\"working\"," +
+            "\"text\":\"<the pattern, one sentence>\",\"reason\":\"knowledge|habit|situation|feelings|choice|unknown\"," +
+            "\"approach\":\"<what you're trying, a short phrase>\",\"status\":\"trying\"}; move one with {\"id\":<id>," +
+            "\"status\":\"trying|helping|not_helping|dropped\"} and, when you change tack, a new \"approach\" (and a new " +
+            "\"reason\" if the evidence says it's not what you thought). Use WHAT YOU'VE BEEN SAYING: MOVING → helping; NOT " +
+            "MOVING after a few tries → not_helping, then a new approach or dropped. Never change a reason marked \"their words\". " +
             "Merge duplicates, update lines that changed, remove what's no longer true or was answered (an open " +
             "question they've answered becomes a fact). Never change or remove a line marked \"their words\". " +
             "Keep the whole memory under 40 lines, plain and kind, no diagnosis words. Use [] for parts with no " +
@@ -664,6 +685,55 @@ class ReviewGenerator @Inject constructor(
         if (target <= 0) "—" else "${(actual / target * 100f).roundToInt()}%"
 
     /**
+     * Which topics the coach's recent FOCUS / WATCH lines kept raising, and whether the numbers moved (2.19, spec 19
+     * §4). The measurable facts per day come from the same sources as the rest of the prompt: daily totals, the meals
+     * with their times and types, the budget with that day's activity, and the fasting rules.
+     */
+    internal suspend fun coachTopics(period: String, key: String, to: String, targets: DailyTargets?): List<com.fitpal.app.domain.CoachTopics.Raised> {
+        val end = runCatching { LocalDate.parse(to) }.getOrNull() ?: return emptyList()
+        val advice = aiReviewRepository.recent(RECENT_POOL)
+            .filter { !(it.period == period && it.periodKey == key) }
+            .filter { p -> startOf(p.period, p.periodKey)?.let { !it.isAfter(end) } ?: false }
+            .sortedByDescending { it.generatedAt }
+            .mapNotNull { p ->
+                val parsed = ReviewText.parse(p.text)
+                val text = listOfNotNull(parsed.focus, parsed.watch).joinToString(" ")
+                val day = runCatching { LocalDate.parse(rangeFor(p.period, p.periodKey).to) }.getOrNull()
+                if (text.isBlank() || day == null) null else com.fitpal.app.domain.CoachTopics.Advice(day, text)
+            }
+        if (advice.size < com.fitpal.app.domain.CoachTopics.MIN_TIMES) return emptyList()
+        val from = (advice.take(com.fitpal.app.domain.CoachTopics.WINDOW).minOf { it.date }.minusDays(7))
+            .let { if (it.isAfter(end.minusDays(7))) end.minusDays(7) else it }.toString()
+        val rows = mealRepository.getDailyNutritionRange(from, to).first().associateBy { it.date }
+        val meals = coachMeals(mealRepository.getLoggedFoodsInRange(from, to)).groupBy { it.date }
+        val activity = activityByDate(from, to)
+        val schedule = settingsRepository.fastingSchedule.value
+        val grace = settingsRepository.fastingGrace.value.keys
+        val bed = settingsRepository.bedMinutes.value
+        val lateFrom = (bed - 180).mod(24 * 60)
+        val days = rows.keys.mapNotNull { d ->
+            val r = rows[d] ?: return@mapNotNull null
+            if (r.calories <= 0f) return@mapNotNull null
+            val date = runCatching { LocalDate.parse(d) }.getOrNull() ?: return@mapNotNull null
+            val dayMeals = meals[d].orEmpty()
+            val budget = targets?.calories?.takeIf { it > 0 }?.let { it + (activity[d]?.totalKcal ?: 0) }
+            com.fitpal.app.domain.CoachTopics.DayFacts(
+                date = date,
+                protein = r.protein, fibre = r.fiber, fat = r.fat,
+                overBudget = budget?.let { r.calories > it * 1.05f },
+                // From three hours before bedtime until 4 AM counts as late.
+                lateMeals = dayMeals.count { !it.drinkOnly && minutesBetween(lateFrom, it.minute) < minutesBetween(lateFrom, 4 * 60) },
+                snacks = dayMeals.count { it.type.equals("snack", ignoreCase = true) },
+                fastBroken = if (schedule.enabled) dayMeals.any { breaksFast(it, schedule, grace) } else null
+            )
+        }
+        val t = com.fitpal.app.domain.CoachTopics.Targets(
+            protein = targets?.proteinG ?: 0, fibre = targets?.fiberG ?: 0, fat = targets?.fatG ?: 0
+        )
+        return com.fitpal.app.domain.CoachTopics.raised(advice, days, t, end)
+    }
+
+    /**
      * The coach's memory: the advice from the last few overviews written before this period ended
      * (up to two of the same kind + two others), and the user's answers to the questions they ended
      * with — plus how to use it. Empty when there's no history yet.
@@ -680,10 +750,12 @@ class ReviewGenerator @Inject constructor(
         if (chosen.isEmpty() && ownAnswer == null) return ""
         // Every recent question, whatever the overview kind — so the coach can see itself circling one theme.
         val asked = past.sortedByDescending { it.generatedAt }.take(RECENT_QUESTIONS).mapNotNull { p ->
+            val parsed = ReviewText.parse(p.text)
+            val purpose = parsed.questionPurpose?.let { "($it) " } ?: ""
             val answer = contextNoteRepository.getFollowUp(p.period, p.periodKey)
             when {
-                answer != null -> "\"${answer.question}\" → \"${answer.answer}\""
-                else -> ReviewText.parse(p.text).question?.let { "\"$it\" (not answered)" }
+                answer != null -> "$purpose\"${answer.question}\" → \"${answer.answer}\""
+                else -> parsed.question?.let { "$purpose\"$it\" (not answered)" }
             }
         }
 
@@ -695,22 +767,25 @@ class ReviewGenerator @Inject constructor(
             }
             if (asked.isNotEmpty()) {
                 appendLine("QUESTIONS YOU ASKED RECENTLY (newest first): ${asked.joinToString("; ")}")
-                appendLine("- Your next QUESTION must open a NEW topic, not rephrase one of these. If several of them circle " +
-                    "one theme (protein, say), leave that theme out of the question unless it is the top item in WHAT STOOD OUT.")
+                appendLine("- Never rephrase one of these, and never use the same purpose three times in a row (the purpose " +
+                    "is in brackets; older questions have none and were all \"understand\"). If several circle one theme, ask " +
+                    "about something else unless it is the top item in WHAT STOOD OUT.")
             }
             appendLine("HOW TO USE THIS MEMORY:")
             appendLine("- Before any new advice, check this period's data against what you advised last time and say " +
                 "plainly whether they followed it and whether it showed — point to the food or number that proves it. " +
                 "Give real credit for follow-through.")
-            appendLine("- Don't repeat earlier advice or observations in the same words. If a point still applies, say " +
-                "it has come up before and change the angle (a smaller first step, a different example, or what's " +
-                "getting in the way); otherwise move on to what's new.")
+            appendLine("- WHAT YOU'VE BEEN SAYING is the fact of what you've told them and whether it moved. A topic raised 3+ " +
+                "times and NOT MOVING means the approach failed: don't repeat it in new words. Change the approach (and your " +
+                "read of why it happens, if the evidence points elsewhere), or let it go for now — and say so in one plain " +
+                "sentence. MOVING: credit it and keep going. Never explain again what you've already explained.")
             appendLine("- Use WHAT YOU KNOW ABOUT THIS PERSON to understand them: tailor your advice to their real situation, " +
                 "the triggers that apply and what has helped them before. When this period matches a pattern you know, " +
                 "connect it and suggest what fits their life. Read their answers for the context behind them, not word " +
                 "for word, and never contradict them.")
             append("- Never quote them back (\"you said…\", \"yesterday you mentioned…\") and don't carry on a conversation: " +
-                "your QUESTION is always about THIS period's biggest unexplained moment, never a follow-up to their last answer.")
+                "your QUESTION is always about THIS period, never a follow-up to their last answer. A check question asks " +
+                "whether something you're trying happened this period — that's allowed.")
         }
     }
 

@@ -16,8 +16,8 @@ android {
         minSdk = 30
         targetSdk = 35
         // Must increase every release, same as the phone app — see :app's build file.
-        versionCode = 43
-        versionName = "2.18.0"
+        versionCode = 44
+        versionName = "2.19.0"
     }
 
     buildTypes {

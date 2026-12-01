@@ -88,6 +88,8 @@ class DataManager @Inject constructor(
             root.put("caffeine_quick_drinks", JSONArray(settings.caffeineQuickDrinks.value))
             // The caffeine planner left open or folded (2.17).
             root.put("caffeine_planner_open", settings.caffeinePlannerOpen.value)
+            // The Maintenance estimate card on resting or with activity (2.19).
+            root.put("maintenance_with_activity", settings.maintenanceWithActivity.value)
             context.contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(root.toString().toByteArray(Charsets.UTF_8))
             } ?: return@withContext false
@@ -165,6 +167,7 @@ class DataManager @Inject constructor(
                 settings.setCaffeineQuickDrinks((0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } })
             }
             if (root.has("caffeine_planner_open")) settings.setCaffeinePlannerOpen(root.optBoolean("caffeine_planner_open", true))
+            if (root.has("maintenance_with_activity")) settings.setMaintenanceWithActivity(root.optBoolean("maintenance_with_activity", false))
             root.optJSONArray("analytics_collapsed")?.let { arr ->
                 settings.setAnalyticsCollapsed((0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }.toSet())
             }

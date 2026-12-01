@@ -33,7 +33,9 @@ fun ChoiceChip(label: String, selected: Boolean, modifier: Modifier = Modifier, 
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) GoldLight else Cream,
-            maxLines = 1
+            // Rows hold up to six options now (2.19): a long name wraps once, then ends in "…", never clipped.
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
     }
 }
