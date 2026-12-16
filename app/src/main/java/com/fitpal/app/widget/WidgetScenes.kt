@@ -79,6 +79,7 @@ internal object WidgetScenes {
         WidgetKind.WEEK -> week(d, w, h)
         WidgetKind.WEIGHT -> weight(d, w, h)
         WidgetKind.CAFFEINE -> caffeine(d, w, h)
+        WidgetKind.HABIT -> habit(d, w, h)
     }
 
     private val home = WidgetTarget.Open(Screen.Home.route, focusToday = true)
@@ -648,6 +649,53 @@ internal object WidgetScenes {
                 p.bar(c, 0f, H - p.dp(4f), W, p.dp(4f), cf.nowMg / limit, color)
             }
         }
+    }
+
+    // ======================== YOUR NEW HABIT (spec 21) ========================
+
+    private fun habit(d: WidgetData, w: Float, h: Float): WidgetScene {
+        val text = d.today.habitText.trim()
+        val coach = WidgetTarget.Open(Screen.Coach.route)
+        if (text.isEmpty()) {
+            return WidgetScene("No habit yet. Your coach will suggest one.", coach) { p, c, W, H ->
+                message(p, c, W, H, WidgetIcon.CHAT, p.tone(Tone.GOLD), "No habit yet", "Your coach will suggest one")
+            }
+        }
+        return WidgetScene("Your new habit: $text", coach) { p, c, W, H ->
+            val eyebrow = p.text(min(p.dp(10f), H * 0.11f), p.tone(Tone.GOLD), weight = 700)
+            eyebrow.letterSpacing = 0.1f
+            c.drawText("YOUR NEW HABIT", 0f, eyebrow.textSize, eyebrow)
+            // The habit in its own words, wrapped and shrunk until it fits the rest of the card.
+            val top = eyebrow.textSize * 1.9f
+            var size = min(p.dp(17f), H * 0.2f)
+            var lines: List<String>
+            var body: android.text.TextPaint
+            while (true) {
+                body = p.text(size, p.ink.main, weight = 600, serif = true)
+                lines = wrap(text, body, W)
+                val maxLines = ((H - top) / (size * 1.25f)).toInt().coerceAtLeast(1)
+                if (lines.size <= maxLines || size <= p.dp(10f)) { lines = lines.take(maxLines); break }
+                size -= p.dp(1f)
+            }
+            lines.forEachIndexed { i, line -> c.drawText(line, 0f, top + body.textSize + i * body.textSize * 1.25f, body) }
+        }
+    }
+
+    /** Greedy word wrap to [width]; a word longer than the line is cut with an ellipsis. */
+    private fun wrap(text: String, paint: android.text.TextPaint, width: Float): List<String> {
+        val out = mutableListOf<String>()
+        var line = ""
+        text.split(Regex("\\s+")).forEach { word ->
+            val next = if (line.isEmpty()) word else "$line $word"
+            if (paint.measureText(next) <= width) line = next
+            else {
+                if (line.isNotEmpty()) out += line
+                line = if (paint.measureText(word) <= width) word
+                else android.text.TextUtils.ellipsize(word, paint, width, android.text.TextUtils.TruncateAt.END).toString()
+            }
+        }
+        if (line.isNotEmpty()) out += line
+        return out
     }
 
     // ======================== shared bits ========================

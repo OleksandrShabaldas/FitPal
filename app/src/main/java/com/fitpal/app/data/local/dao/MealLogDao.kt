@@ -53,6 +53,15 @@ data class DailyNutritionRow(
     val fiber: Float
 )
 
+/** One row per day — what the weight breakdown needs (spec 20 §1): energy, protein, carbs and salt. */
+data class DailyBodyRow(
+    val date: String,
+    val calories: Float,
+    val protein: Float,
+    val carbs: Float,
+    val sodium: Float
+)
+
 /** One row per day — total pure water (ml), for the analytics water chart. */
 data class DailyWaterRow(
     val date: String,
@@ -582,6 +591,20 @@ interface MealLogDao {
         ORDER BY m.date ASC
     """)
     fun getDailyNutritionRange(from: String, to: String): Flow<List<DailyNutritionRow>>
+
+    @Query("""
+        SELECT m.date AS date,
+               COALESCE(SUM(i.calories), 0) AS calories,
+               COALESCE(SUM(i.protein), 0)  AS protein,
+               COALESCE(SUM(i.carbs), 0)    AS carbs,
+               COALESCE(SUM(i.sodium), 0)   AS sodium
+        FROM meal_logs m
+        JOIN meal_log_items i ON i.mealLogId = m.id
+        WHERE m.date BETWEEN :from AND :to
+        GROUP BY m.date
+        ORDER BY m.date ASC
+    """)
+    fun getDailyBodyRange(from: String, to: String): Flow<List<DailyBodyRow>>
 
     /** Every logged food in a date range (so the AI review can see WHAT was eaten, not just totals). */
     @Query("""

@@ -57,6 +57,20 @@ interface NutritionDao {
     @Query("SELECT COUNT(*) FROM usda_foods")
     suspend fun getCount(): Int
 
+    /**
+     * One-time repair (the 16 Dec review, #5): foods imported at 0 kcal although their macros are known (the
+     * energy was in a field the importer didn't read) get Atwater calories — the same sum as
+     * [com.fitpal.app.domain.FoodEnergy.fromMacros]. Only a 0 is ever touched. Returns rows fixed.
+     */
+    @Query("""
+        UPDATE usda_foods SET caloriesPer100g = ROUND(
+            4 * MAX(proteinPer100g, 0) + 9 * MAX(fatPer100g, 0)
+            + 4 * (MAX(carbsPer100g, 0) - MIN(MAX(fiberPer100g, 0), MAX(carbsPer100g, 0)))
+            + 2 * MIN(MAX(fiberPer100g, 0), MAX(carbsPer100g, 0)), 1)
+        WHERE caloriesPer100g <= 0 AND (proteinPer100g > 0 OR fatPer100g > 0 OR carbsPer100g > 0)
+    """)
+    suspend fun repairZeroKcalFromMacros(): Int
+
     @Query("SELECT COUNT(*) FROM usda_foods WHERE foodCategory = :category")
     suspend fun countByCategory(category: String): Int
 }

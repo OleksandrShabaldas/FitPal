@@ -90,6 +90,24 @@
                 android:resource="@drawable/tile_water_preview" />
         </service>
 
+        <!-- "Your new habit" tile, with the snack pause (spec 21) -->
+        <service
+            android:name=".tile.HabitTileService"
+            android:exported="true"
+            android:label="@string/habit_tile_label"
+            android:description="@string/habit_tile_description"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name=".SnackPauseActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/FitPalWearTheme" />
+
         <!-- Fasting timer tile -->
         <service
             android:name=".tile.FastingTileService"

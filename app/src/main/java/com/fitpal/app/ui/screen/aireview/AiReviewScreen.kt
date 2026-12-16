@@ -183,6 +183,9 @@ fun AiReviewScreen(
                                 onEdit = viewModel::editFollowUp
                             )
                         }
+
+                        // A new habit the coach proposed in this overview (spec 21, R3·1): compact, filled in.
+                        ProposedHabit()
                     }
 
                     else -> Column(
@@ -412,3 +415,15 @@ private fun FollowUpAnswerInput(question: String, options: List<String>, onAnswe
     }
 }
 
+/** The coach's proposed habit at the end of an overview, with its Edit sheet (spec 21). */
+@androidx.compose.runtime.Composable
+private fun ProposedHabit(vm: com.fitpal.app.ui.component.HabitViewModel = androidx.hilt.navigation.compose.hiltViewModel()) {
+    val p by vm.proposed.collectAsStateWithLifecycle()
+    val habit = p ?: return
+    var editing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Spacer(Modifier.height(12.dp))
+    com.fitpal.app.ui.component.HabitProposalCard(habit, onStart = { vm.start(habit) }, onEdit = { editing = true }, onNotNow = { vm.dismiss(habit) })
+    if (editing) com.fitpal.app.ui.component.HabitEditSheet(
+        habit, starting = true, onSave = { t, r, c -> vm.start(habit, t, r, c); editing = false }, onDismiss = { editing = false }
+    )
+}

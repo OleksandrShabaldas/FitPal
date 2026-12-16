@@ -34,6 +34,7 @@ class WearListenerService : WearableListenerService() {
 
         runCatching { TileService.getUpdater(this).requestUpdate(WaterTileService::class.java) }
         runCatching { TileService.getUpdater(this).requestUpdate(FastingTileService::class.java) }
+        runCatching { TileService.getUpdater(this).requestUpdate(com.fitpal.wear.tile.HabitTileService::class.java) }
         runCatching {
             ComplicationDataSourceUpdateRequester
                 .create(this, ComponentName(this, WaterComplicationService::class.java))

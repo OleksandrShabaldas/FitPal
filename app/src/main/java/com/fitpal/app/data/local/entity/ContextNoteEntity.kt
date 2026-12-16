@@ -35,5 +35,7 @@ data class ContextNoteEntity(
     companion object {
         const val KIND_CHECKIN = "checkin"
         const val KIND_FOLLOW_UP = "followup"
+        /** A snack pause (spec 21): how hungry, and whether they had it — evidence for the coach. */
+        const val KIND_SNACK_PAUSE = "snack_pause"
     }
 }

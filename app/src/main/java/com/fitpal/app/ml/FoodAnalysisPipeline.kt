@@ -28,7 +28,8 @@ import javax.inject.Singleton
 @Singleton
 class FoodAnalysisPipeline @Inject constructor(
     private val ingredientEngine: IngredientEngine,
-    private val nutritionRepository: NutritionRepository
+    private val nutritionRepository: NutritionRepository,
+    private val nutrientFiller: NutrientFiller
 ) {
     suspend fun analyze(
         image: Bitmap,
@@ -132,23 +133,60 @@ class FoodAnalysisPipeline @Inject constructor(
      * keep their 0, and only a database food that is the same food counts: the old "first name
      * that contains the words" match turned a glass of tap water into 160 kcal.
      */
+    /**
+     * No real food at 0 kcal (the 16 Dec review, #4 — chocolate pancakes once came back as 0 kcal and stayed
+     * that way). For every ingredient AND every "Not sure about" option at 0 kcal that isn't a drink that
+     * really is 0 kcal (water, black coffee, plain tea, diet drinks): the same food from the database, else
+     * one quick batched ask to the fast models (cached per food, so it's asked once). An option still at
+     * 0 after that is dropped, so picking a chip can never zero a dish. An ingredient still at 0 stays —
+     * it's on screen, where the user can fix it — rather than inventing a number.
+     */
     private suspend fun enrichZeros(food: DetectedFood): DetectedFood {
-        if (food.ingredients.all { it.caloriesPer100g > 0f }) return food
         val zeroDrink = food.ingredients.size == 1 && com.fitpal.app.domain.Drinks.isZeroCalorie(food.label)
-        val fixed = food.ingredients.map { ing ->
-            if (ing.caloriesPer100g > 0f) return@map ing
-            if (zeroDrink || com.fitpal.app.domain.Drinks.isZeroCalorie(ing.name)) return@map ing
+        fun needsKcal(ing: Ingredient) =
+            ing.caloriesPer100g <= 0f && !zeroDrink && !com.fitpal.app.domain.Drinks.isZeroCalorie(ing.name)
+        val options = food.choices.flatMap { it.options }
+        if (food.ingredients.none(::needsKcal) && options.none(::needsKcal)) return food
+
+        suspend fun fromDatabase(ing: Ingredient): Ingredient {
+            if (!needsKcal(ing)) return ing
             val lookup = nutritionRepository.lookupIngredientStrict(ing.name, ing.grams)
-            if (lookup != null && lookup.caloriesPer100g > 0f) {
-                ing.copy(
-                    caloriesPer100g = lookup.caloriesPer100g,
-                    proteinPer100g = lookup.proteinPer100g,
-                    fatPer100g = lookup.fatPer100g,
-                    carbsPer100g = lookup.carbsPer100g
-                )
-            } else ing
+            return if (lookup != null && lookup.caloriesPer100g > 0f) ing.copy(
+                caloriesPer100g = lookup.caloriesPer100g,
+                proteinPer100g = lookup.proteinPer100g,
+                fatPer100g = lookup.fatPer100g,
+                carbsPer100g = lookup.carbsPer100g
+            ) else ing
         }
-        return food.copy(ingredients = fixed)
+        var ingredients = food.ingredients.map { fromDatabase(it) }
+        var choices = food.choices.map { g -> g.copy(options = g.options.map { fromDatabase(it) }) }
+
+        // Whatever the database didn't know: one call to the fast models for all of it.
+        val missing = (ingredients + choices.flatMap { it.options }).filter(::needsKcal).distinctBy { it.name.lowercase() }
+        if (missing.isNotEmpty()) {
+            val targets = missing.map { NutrientFiller.Target(nutrientFiller.nameKey(it), it, it.isDrink, NutrientFiller.ALL_FIELDS) }
+            val answers = runCatching { nutrientFiller.check(targets) }.getOrNull().orEmpty()
+            fun fill(ing: Ingredient): Ingredient {
+                if (!needsKcal(ing)) return ing
+                val values = answers[nutrientFiller.nameKey(ing)]?.takeIf { (it["kcal"] ?: 0f) > 0f } ?: return ing
+                return ing.filledWith(values, zeroFill = true)
+            }
+            ingredients = ingredients.map(::fill)
+            choices = choices.map { g -> g.copy(options = g.options.map(::fill)) }
+        }
+
+        // An option with no numbers can't be offered: picking it would zero the dish. The option in the dish
+        // now (the selected one) mirrors its ingredient, so it's kept and takes that ingredient's numbers.
+        choices = choices.mapNotNull { g ->
+            val current = g.current
+            val kept = g.options.withIndex().filter { (i, o) -> i == g.selected || !needsKcal(o) }
+            val sel = kept.indexOfFirst { it.index == g.selected }.coerceAtLeast(0)
+            val opts = kept.map { (i, o) ->
+                if (i == g.selected) ingredients.firstOrNull { it.name.equals(current?.name, ignoreCase = true) } ?: o else o
+            }
+            if (opts.size < 2) null else g.copy(options = opts, selected = sel)
+        }
+        return food.copy(ingredients = ingredients, choices = choices)
     }
 
     /**
@@ -276,6 +314,24 @@ class FoodAnalysisPipeline @Inject constructor(
     suspend fun planOnline(prompt: String, onModel: (String) -> Unit, onProgress: (String) -> Unit): String {
         val r = routing ?: throw GeminiUnavailableException("Online engine unavailable")
         return r.onlineEngine.generatePlan(prompt, onModel, onProgress)
+    }
+
+    /** "What should I order?" online: every page or the PDF in one call (spec 20 §4). */
+    suspend fun menuOnline(
+        prompt: String,
+        images: List<Bitmap>,
+        files: List<GeminiClient.InlineFile>,
+        onModel: (String) -> Unit,
+        onProgress: (String) -> Unit
+    ): String {
+        val r = routing ?: throw GeminiUnavailableException("Online engine unavailable")
+        return r.onlineEngine.readMenu(prompt, images, files, onModel, onProgress)
+    }
+
+    /** One menu page on the phone; null when there's no on-device model to ask. */
+    suspend fun menuLocalPage(prompt: String, page: Bitmap): String? {
+        val engine = routing?.offlineEngine ?: ingredientEngine
+        return (engine as? LlmIngredientEngine)?.readMenuPage(prompt, page)
     }
 
     /** The meal planner on the phone. */

@@ -26,7 +26,8 @@ import javax.inject.Singleton
 @Singleton
 class ReminderManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val settings: SettingsRepository
+    private val settings: SettingsRepository,
+    private val habitNotifier: dagger.Lazy<HabitNotifier>
 ) {
     /** True if we're allowed exact alarms (always on <31; user-granted on 31+). */
     fun canScheduleExactAlarms(): Boolean =
@@ -75,10 +76,15 @@ class ReminderManager @Inject constructor(
             // The overviews are the coach's: off with it (Settings → Features).
             val allowed = !kind.isOverview || settings.coachEnabled.value
             if (allowed && state.enabled && state.days.isNotEmpty()) {
-                val at = if (kind.weekly) nextWeekly(state.minutes, Calendar.SUNDAY) else nextOnDays(state.minutes, state.days)
+                // "Only when I'm home" replaces the weigh-in's days: every day, and the Wi-Fi decides (spec 20 §3).
+                val days = if (kind == ReminderKind.WEIGHT && settings.weighInWifiOnly.value) java.time.DayOfWeek.entries.toSet() else state.days
+                val at = if (kind.weekly) nextWeekly(state.minutes, Calendar.SUNDAY) else nextOnDays(state.minutes, days)
                 scheduleOneShot(am, at, pi)
             }
         }
+
+        // "Your new habit" (spec 21): its own next alarm (the morning line or the before-the-meal nudge).
+        runCatching { habitNotifier.get().reschedule() }
 
         // Fasting window notifications — the two times come from the schedule itself (eating opens at
         // the window start, the fast begins at the window end), not from a user-set reminder time.

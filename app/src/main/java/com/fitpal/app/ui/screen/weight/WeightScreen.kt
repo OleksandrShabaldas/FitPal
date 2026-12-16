@@ -1,6 +1,11 @@
 package com.fitpal.app.ui.screen.weight
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,6 +82,12 @@ fun WeightScreen(
     val weights by viewModel.weights.collectAsStateWithLifecycle()
     val goal by viewModel.goal.collectAsStateWithLifecycle()
     val trendView by viewModel.trendView.collectAsStateWithLifecycle()
+    val breakdownOpen by viewModel.breakdownOpen.collectAsStateWithLifecycle()
+    val behind by viewModel.behind.collectAsStateWithLifecycle()
+    var tapped by remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+    val bodyCompLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.health.connect.client.PermissionController.createRequestPermissionResultContract()
+    ) { viewModel.onBodyCompResult() }
     val today = LocalDate.now()
     val latest = weights.lastOrNull()
     val weekChange = WeightTrend.changeOver(weights, today.minusDays(6), today)
@@ -136,10 +147,23 @@ fun WeightScreen(
             val from = if (trendView == 1 && first != null) first else today.minusDays(29)
             val series = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }.map { byDate[it.toString()] }.toList()
             if (series.count { it != null } >= 2) {
+                // Open breakdown (spec 20 §1, the user's picks): the line coloured by each change's likely cause, the
+                // dashed fat trend, and taps that say why. Closed = the plain gold chart, exactly as before.
+                val b = if (breakdownOpen) behind else null
+                val dates = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }.toList()
+                val segColors = b?.let { bh ->
+                    val byEnd = bh.segments.associateBy { it.to.date }
+                    val real = dates.filterIndexed { i, _ -> series[i] != null }
+                    real.drop(1).map { d -> causeColor(byEnd[d]?.cause) }
+                }
                 TrendChart(
                     values = series, accent = GoldLight,
                     startLabel = from.format(DateTimeFormatter.ofPattern("d MMM")), endLabel = "now",
-                    valueFormatter = { "%.1f".format(it) }
+                    valueFormatter = { "%.1f".format(it) },
+                    segmentColors = segColors,
+                    overlay = b?.fatTrend,
+                    onPointTap = if (b != null) { i -> tapped = if (tapped == i) null else i } else null,
+                    selectedIndex = if (b != null) tapped else null
                 )
                 val change = WeightTrend.changeOver(weights, from, today)
                 val rate = WeightTrend.ratePerWeek(weights, from, today)
@@ -151,6 +175,15 @@ fun WeightScreen(
                     Spacer(Modifier.height(8.dp))
                     Text(line, style = MaterialTheme.typography.bodySmall, color = CreamMuted)
                 }
+                Spacer(Modifier.height(10.dp))
+                WhatsBehindIt(
+                    open = breakdownOpen,
+                    onToggle = { viewModel.setBreakdownOpen(!breakdownOpen); tapped = null },
+                    behind = b,
+                    tappedLine = tapped?.let { i -> dates.getOrNull(i) }?.let { d -> b?.segments?.firstOrNull { it.to.date == d }?.line },
+                    onAllowBodyComp = { bodyCompLauncher.launch(viewModel.bodyCompPermissions) },
+                    onHideBodyComp = viewModel::hideBodyCompPrompt
+                )
             } else {
                 Text("Two weigh-ins draw the trend.", style = MaterialTheme.typography.bodySmall, color = CreamFaint)
             }
@@ -183,6 +216,113 @@ fun WeightScreen(
             }
         }
     }
+}
+
+private fun causeColor(cause: com.fitpal.app.domain.WeightBreakdown.Cause?): androidx.compose.ui.graphics.Color = when (cause) {
+    com.fitpal.app.domain.WeightBreakdown.Cause.FAT -> com.fitpal.app.ui.theme.ProteinColor
+    com.fitpal.app.domain.WeightBreakdown.Cause.WATER -> com.fitpal.app.ui.theme.AccentTrends
+    com.fitpal.app.domain.WeightBreakdown.Cause.MUSCLE -> com.fitpal.app.ui.theme.CarbColor
+    else -> CreamFaint
+}
+
+/**
+ * "What's behind it" (spec 20 §1): a pill that opens the period's breakdown under the chart — a stacked bar, a legend
+ * that doubles as the four rows (fat, water, muscle, unexplained), the tapped point's reason, and the logged-days line.
+ */
+@Composable
+private fun WhatsBehindIt(
+    open: Boolean,
+    onToggle: () -> Unit,
+    behind: WeightViewModel.Behind?,
+    tappedLine: String?,
+    onAllowBodyComp: () -> Unit,
+    onHideBodyComp: () -> Unit
+) {
+    com.fitpal.app.ui.component.SetupPill(if (open) "What's behind it  ⌃" else "What's behind it", selected = open, onClick = onToggle)
+    if (!open) return
+    val r = behind?.result
+    Spacer(Modifier.height(10.dp))
+    tappedLine?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = Cream)
+        Spacer(Modifier.height(10.dp))
+    }
+    if (behind == null) {
+        Text("Working it out…", style = MaterialTheme.typography.bodySmall, color = CreamFaint)
+        return
+    }
+    if (r == null) {
+        Text("Two weigh-ins in this period are needed to split the change.", style = MaterialTheme.typography.bodySmall, color = CreamFaint)
+        return
+    }
+    val rows = listOf(
+        Triple("Fat", r.fatReason, r.fatKg) to com.fitpal.app.ui.theme.ProteinColor,
+        Triple("Water", r.waterReason, r.waterKg) to com.fitpal.app.ui.theme.AccentTrends,
+        Triple("Muscle", r.muscle.reason, r.muscle.kg) to com.fitpal.app.ui.theme.CarbColor,
+        Triple("Unexplained", "", r.unexplainedKg) to CreamFaint
+    )
+    // The bar: each part's size, whichever way it went.
+    val total = rows.sumOf { abs(it.first.third).toDouble() }.toFloat()
+    if (total > 0.01f) {
+        Row(Modifier.fillMaxWidth().height(12.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
+            rows.forEach { (t, color) ->
+                val share = abs(t.third) / total
+                if (share > 0.005f) Box(Modifier.weight(share).fillMaxHeight().background(color))
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+    rows.forEach { (t, color) ->
+        val (name, reason, kg) = t
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).background(color))
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.bodyMedium, color = Cream)
+                if (reason.isNotBlank()) Text(reason, style = MaterialTheme.typography.labelSmall, color = CreamFaint, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (name == "Muscle" && !r.muscle.measured) muscleLabel(r.muscle) else signedKg(kg),
+                style = MaterialTheme.typography.labelLarge, color = Cream
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Text(
+        buildString {
+            append("Scale ${signedKg(r.scaleKg)} · ${r.loggedDays} of ${r.totalDays} days logged")
+            if (r.rough) append(" · a rough estimate")
+        },
+        style = MaterialTheme.typography.bodySmall, color = CreamMuted
+    )
+    if (behind.offerBodyComp) {
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Use your watch's body composition for muscle?",
+                style = MaterialTheme.typography.bodySmall, color = CreamMuted, modifier = Modifier.weight(1f)
+            )
+            Text(
+                "Allow", style = MaterialTheme.typography.labelLarge, color = GoldLight,
+                modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(onClick = onAllowBodyComp).padding(8.dp)
+            )
+            Text(
+                "Not now", style = MaterialTheme.typography.labelLarge, color = CreamFaint,
+                modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(onClick = onHideBodyComp).padding(8.dp)
+            )
+        }
+    }
+}
+
+private fun signedKg(kg: Float): String {
+    if (abs(kg) < 0.05f) return "≈ 0 kg"
+    return (if (kg > 0) "+" else "−") + "%.1f kg".format(abs(kg))
+}
+
+private fun muscleLabel(m: com.fitpal.app.domain.WeightBreakdown.Muscle): String {
+    if (abs(m.highKg - m.lowKg) < 0.1f || (abs(m.lowKg) < 0.05f && abs(m.highKg) < 0.05f)) return signedKg(m.kg)
+    fun s(v: Float) = (if (v > 0.04f) "+" else if (v < -0.04f) "−" else "") + "%.1f".format(abs(v))
+    return "${s(m.lowKg)} to ${s(m.highKg)} kg"
 }
 
 /** Today's weigh-in, right on the page: the same −/+ number as the quick weigh-in. */

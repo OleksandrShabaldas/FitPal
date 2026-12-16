@@ -23,8 +23,32 @@ data class CaffeineSettings(
     }
 }
 
-/** A drink for the sleep calculator (Settings → Caffeine → Your drinks): name, serving, caffeine. */
-data class CaffeinePreset(val label: String, val serving: String, val mg: Int)
+/**
+ * A drink for the sleep calculator (Settings → Caffeine → Your drinks): name, serving, caffeine, and (since the
+ * 16 Dec review, spec 20 §2) its size and nutrition so the planner can log it. Null = not known yet: such a drink
+ * can't be logged until its calories are filled in (unless it's zero-calorie, see [Drinks.isZeroCalorie]).
+ * [ml] null with [kcal] set = not a drink (a caffeine pill): logged as one 1 g item.
+ */
+data class CaffeinePreset(
+    val label: String,
+    val serving: String,
+    val mg: Int,
+    val ml: Int? = null,
+    val kcal: Float? = null,
+    val proteinG: Float? = null,
+    val fatG: Float? = null,
+    val carbsG: Float? = null
+) {
+    /** Enough to log it: calories known. */
+    val canLog: Boolean get() = kcal != null
+
+    /** "Latte · 250 ml · 130 kcal" — the planner's line under Log it. */
+    fun logLine(): String = listOfNotNull(
+        label,
+        ml?.let { "$it ml" },
+        kcal?.let { "${kotlin.math.round(it).toInt()} kcal" }
+    ).joinToString(" · ")
+}
 
 /** What a (hypothetical) dose would mean for sleep — see [Caffeine.sleepVerdict]. */
 sealed interface SleepVerdict {
@@ -203,23 +227,23 @@ object Caffeine {
 
     /** The drinks a new install starts with (Settings → Caffeine → Your drinks). Rough, well-known figures. */
     val DEFAULT_DRINKS: List<CaffeinePreset> = listOf(
-        CaffeinePreset("Green tea", "250 ml", 28),
-        CaffeinePreset("Black tea", "250 ml", 47),
-        CaffeinePreset("Espresso", "single shot", 63),
-        CaffeinePreset("Latte / cappuccino", "1 shot", 63),
-        CaffeinePreset("Red Bull", "250 ml can", 80),
-        CaffeinePreset("Double espresso", "2 shots", 126),
-        CaffeinePreset("Monster", "500 ml can", 160)
+        CaffeinePreset("Green tea", "250 ml", 28, ml = 250, kcal = 2f, proteinG = 0f, fatG = 0f, carbsG = 0f),
+        CaffeinePreset("Black tea", "250 ml", 47, ml = 250, kcal = 2f, proteinG = 0f, fatG = 0f, carbsG = 0.5f),
+        CaffeinePreset("Espresso", "single shot", 63, ml = 30, kcal = 3f, proteinG = 0.1f, fatG = 0.2f, carbsG = 0.5f),
+        CaffeinePreset("Latte / cappuccino", "1 shot", 63, ml = 250, kcal = 130f, proteinG = 7f, fatG = 5f, carbsG = 11f),
+        CaffeinePreset("Red Bull", "250 ml can", 80, ml = 250, kcal = 112f, proteinG = 0f, fatG = 0f, carbsG = 27.5f),
+        CaffeinePreset("Double espresso", "2 shots", 126, ml = 60, kcal = 5f, proteinG = 0.2f, fatG = 0.4f, carbsG = 1f),
+        CaffeinePreset("Monster", "500 ml can", 160, ml = 500, kcal = 240f, proteinG = 0f, fatG = 0f, carbsG = 56f)
     ).sortedWith(drinkOrder)
 
     /** Offered as one-tap adds in Your drinks, when they're not in the list already. */
     val SUGGESTED_DRINKS: List<CaffeinePreset> = listOf(
-        CaffeinePreset("Cola", "330 ml can", 32),
-        CaffeinePreset("Matcha", "1 tsp", 70),
-        CaffeinePreset("Coffee", "mug, 250 ml", 95),
-        CaffeinePreset("Cold brew", "350 ml", 155),
-        CaffeinePreset("Celsius", "355 ml can", 200),
-        CaffeinePreset("Caffeine pill", "1 tablet", 200)
+        CaffeinePreset("Cola", "330 ml can", 32, ml = 330, kcal = 139f, proteinG = 0f, fatG = 0f, carbsG = 35f),
+        CaffeinePreset("Matcha", "1 tsp", 70, ml = 250, kcal = 6f, proteinG = 0.6f, fatG = 0.1f, carbsG = 0.8f),
+        CaffeinePreset("Coffee", "mug, 250 ml", 95, ml = 250, kcal = 2f, proteinG = 0.3f, fatG = 0f, carbsG = 0f),
+        CaffeinePreset("Cold brew", "350 ml", 155, ml = 350, kcal = 5f, proteinG = 0.3f, fatG = 0f, carbsG = 0f),
+        CaffeinePreset("Celsius", "355 ml can", 200, ml = 355, kcal = 10f, proteinG = 0f, fatG = 0f, carbsG = 2f),
+        CaffeinePreset("Caffeine pill", "1 tablet", 200, ml = null, kcal = 0f, proteinG = 0f, fatG = 0f, carbsG = 0f)
     ).sortedWith(drinkOrder)
 
     /** The planner's quick picks on a new install (the user's stars replace them). */
@@ -239,10 +263,29 @@ object Caffeine {
         return (picked + fill).sortedWith(drinkOrder)
     }
 
-    /** Your drinks as stored: `[{"label","serving","mg"}]`. */
+    /** Your drinks as stored: `[{"label","serving","mg","ml","kcal","p","f","c"}]` (the last five optional). */
     fun drinksToJson(drinks: List<CaffeinePreset>): String = org.json.JSONArray().apply {
-        drinks.forEach { put(org.json.JSONObject().put("label", it.label).put("serving", it.serving).put("mg", it.mg)) }
+        drinks.forEach { d ->
+            val o = org.json.JSONObject().put("label", d.label).put("serving", d.serving).put("mg", d.mg)
+            d.ml?.let { o.put("ml", it) }
+            d.kcal?.let { o.put("kcal", it.toDouble()) }
+            d.proteinG?.let { o.put("p", it.toDouble()) }
+            d.fatG?.let { o.put("f", it.toDouble()) }
+            d.carbsG?.let { o.put("c", it.toDouble()) }
+            put(o)
+        }
     }.toString()
+
+    /**
+     * A drink saved before drinks had sizes (pre-2.20) gets the built-in size and nutrition when its name and
+     * caffeine still match a built-in one, so the planner can log it without the user filling anything in.
+     */
+    fun withKnownNutrition(d: CaffeinePreset): CaffeinePreset {
+        if (d.kcal != null) return d
+        val known = (DEFAULT_DRINKS + SUGGESTED_DRINKS).firstOrNull { it.label.equals(d.label, ignoreCase = true) && it.mg == d.mg }
+            ?: return d
+        return d.copy(ml = known.ml, kcal = known.kcal, proteinG = known.proteinG, fatG = known.fatG, carbsG = known.carbsG)
+    }
 
     /** Null when [raw] is missing or unreadable (the defaults apply); never an empty list. */
     fun drinksFromJson(raw: String?): List<CaffeinePreset>? {
@@ -253,7 +296,14 @@ object Caffeine {
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val label = o.optString("label").trim()
                 val mg = o.optInt("mg", 0)
-                if (label.isEmpty() || mg <= 0) null else CaffeinePreset(label, o.optString("serving").trim(), mg)
+                fun num(k: String): Float? = if (o.has(k) && !o.isNull(k)) o.optDouble(k).toFloat().takeIf { !it.isNaN() && it >= 0f } else null
+                if (label.isEmpty() || mg <= 0) null else withKnownNutrition(
+                    CaffeinePreset(
+                        label, o.optString("serving").trim(), mg,
+                        ml = num("ml")?.toInt()?.takeIf { it > 0 },
+                        kcal = num("kcal"), proteinG = num("p"), fatG = num("f"), carbsG = num("c")
+                    )
+                )
             }.distinctBy { it.label.lowercase() }.sortedWith(drinkOrder).takeIf { it.isNotEmpty() }
         }.getOrNull()
     }

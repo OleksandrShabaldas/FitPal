@@ -50,6 +50,11 @@ enum class WidgetKind(
     CAFFEINE(
         "caffeine", R.string.widget_label_caffeine, R.string.widget_caffeine_description,
         WidgetTheme.WARM, 170, 170, CaffeineWidgetProvider::class.java
+    ),
+    /** "Your new habit" (spec 21): the habit in your own words, always in sight. */
+    HABIT(
+        "habit", R.string.widget_label_habit, R.string.widget_habit_description,
+        WidgetTheme.WARM, 250, 120, HabitWidgetProvider::class.java
     );
 
     companion object {

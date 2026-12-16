@@ -171,10 +171,17 @@ class NutrientFiller @Inject constructor(
             val ing = t.ingredient
             val unit = if (t.isDrink) "100 ml" else "100 g"
             append(i + 1).append(". \"").append(ing.name.take(120).replace("\"", "'")).append("\" — ")
-            append(if (t.isDrink) "drink" else "food").append(". Known per ").append(unit).append(": ")
-            append(ing.caloriesPer100g.roundToInt()).append(" kcal, protein ").append(fmt(ing.proteinPer100g))
-            append(" g, fat ").append(fmt(ing.fatPer100g)).append(" g, carbs ").append(fmt(ing.carbsPer100g)).append(" g")
-            if (ing.fiberPer100g > 0f) append(", fibre ").append(fmt(ing.fiberPer100g)).append(" g")
+            append(if (t.isDrink) "drink" else "food")
+            // A food with no calories known (an AI answer that left its numbers out) has nothing known to
+            // list — "0 kcal" there would read as a fact. Ask for everything instead (the 16 Dec review, #4).
+            if (ing.caloriesPer100g > 0f) {
+                append(". Known per ").append(unit).append(": ")
+                append(ing.caloriesPer100g.roundToInt()).append(" kcal, protein ").append(fmt(ing.proteinPer100g))
+                append(" g, fat ").append(fmt(ing.fatPer100g)).append(" g, carbs ").append(fmt(ing.carbsPer100g)).append(" g")
+                if (ing.fiberPer100g > 0f) append(", fibre ").append(fmt(ing.fiberPer100g)).append(" g")
+            } else {
+                append(", per ").append(unit).append(": nothing known yet")
+            }
             append(". Missing: ").append(t.fields.joinToString(", ")).append(".\n")
         }
         append("\nUnits: kcal; protein/fat/carbs/fiber in g; water in ml; caffeine in mg (brewed coffee 40, ")

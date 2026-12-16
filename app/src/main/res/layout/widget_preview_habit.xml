@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget picker preview: "Your new habit". The real widget draws itself; this stands in until then. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_bg_warm"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="YOUR NEW HABIT"
+        android:letterSpacing="0.1"
+        android:textColor="#FFF3CE7C"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="When I serve dinner, I take half and go back if I'm still hungry."
+        android:textColor="#FFF5ECE0"
+        android:textSize="15sp"
+        android:fontFamily="serif" />
+</LinearLayout>

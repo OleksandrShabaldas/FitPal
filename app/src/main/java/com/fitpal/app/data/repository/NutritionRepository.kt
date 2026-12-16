@@ -160,7 +160,14 @@ class NutritionRepository @Inject constructor(
             val s = fuzzyScore(food.description, queryTokens) ?: continue
             scored.add(food to s)
         }
-        scored.sortBy { it.second }
+        // Equally close matches: basic foods, then Open Food Facts, then US branded; complete rows before ones
+        // with gaps; then the shorter name (the 16 Dec review, #5). Closeness to the query still comes first.
+        scored.sortWith(compareBy(
+            { it.second / 1000 },
+            { FoodResults.sourceRank(it.first) },
+            { FoodResults.incomplete(it.first) },
+            { it.second % 1000 }
+        ))
         return scored.map { it.first }
     }
 
@@ -272,7 +279,8 @@ class NutritionRepository @Inject constructor(
         // Always keep the built-in simple foods available, so basic search works offline even
         // before the full USDA / European databases are imported.
         ensureBasicSeeded()
-        val local = searchFoods(query, limit)
+        // Pull extra, since duplicates merge and empty rows drop out (FoodResults.tidy).
+        val local = FoodResults.tidy(searchFoods(query, limit * 2), limit)
         if (local.size >= 5) return local
         val off = barcodeRepository.searchOpenFoodFacts(query)
         val seenIds = HashSet<Int>()
@@ -282,7 +290,7 @@ class NutritionRepository @Inject constructor(
             val nameKey = food.description.lowercase()
             if (seenIds.add(food.fdcId) && seenNames.add(nameKey)) merged.add(food)
         }
-        return merged.notHidden().take(limit)
+        return FoodResults.tidy(merged.notHidden(), limit)
     }
 
     suspend fun getFoodById(fdcId: Int): UsdaFoodEntity? =

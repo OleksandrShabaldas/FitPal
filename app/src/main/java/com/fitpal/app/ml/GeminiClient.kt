@@ -80,7 +80,9 @@ class GeminiClient @Inject constructor(
         // to 3 minutes; a second, fresh request usually lands in seconds. Null = no hedging.
         hedgeAfterMs: Long? = null,
         // Overrides the socket read timeout (default: 180 s, or 12 s in fast mode).
-        readTimeoutMs: Int? = null
+        readTimeoutMs: Int? = null,
+        // Other inline files sent after the images, e.g. a menu PDF (spec 20 §4).
+        files: List<InlineFile> = emptyList()
     ): String {
         val key = settingsRepository.geminiApiKey.value?.trim()
         if (key.isNullOrBlank()) throw GeminiUnavailableException("No Gemini API key set")
@@ -90,9 +92,17 @@ class GeminiClient @Inject constructor(
         val candidates = (models ?: settingsRepository.activeModels()).filter { !settingsRepository.isModelQuotaExhaustedToday(it) }
         if (candidates.isEmpty()) throw GeminiQuotaException("All AI models are out of free quota for today")
 
+        // One clock for the whole call (the 16 Dec review, #1): retries and backup models used to
+        // start their own count from 0, so a 180 s stall read as "(178s)… (2s)".
+        val clock = WaitClock()
+
         if (hedgeAfterMs != null) {
+            val first = candidates.first()
             val (model, text) = raceModels(candidates, hedgeAfterMs, onProgress, settingsRepository::markModelQuotaExhausted) { model, progress ->
-                requestModel(model, prompt, images, temperature, jsonMode, thinkingLevel, key, progress, fast, readTimeoutMs)
+                if (model != first) clock.note = "${slotName(first)} is slow — trying ${slotName(model)}"
+                else if (clock.startedOnce) clock.note = "Still slow — asking again"
+                clock.startedOnce = true
+                requestModel(model, prompt, images, temperature, jsonMode, thinkingLevel, key, progress, fast, readTimeoutMs, clock, files)
             }
             onModel(model)
             return text
@@ -100,20 +110,25 @@ class GeminiClient @Inject constructor(
 
         var allQuota = true
         var lastFailure = "Gemini request failed"
+        var lastWhy = "couldn't answer"
         for ((index, model) in candidates.withIndex()) {
             // Cancelled (the caller timed out or gave up)? Don't start another model.
             currentCoroutineContext().ensureActive()
-            if (index > 0) onProgress("Switching to fallback model: $model…")
+            if (index > 0) {
+                clock.note = "${slotName(candidates[index - 1])} $lastWhy — trying ${slotName(model)}"
+                onProgress(waitingMessage(clock.seconds(), clock.note))
+            }
             try {
-                val text = requestModel(model, prompt, images, temperature, jsonMode, thinkingLevel, key, onProgress, fast, readTimeoutMs)
+                val text = requestModel(model, prompt, images, temperature, jsonMode, thinkingLevel, key, onProgress, fast, readTimeoutMs, clock, files)
                 onModel(model)
                 return text
             } catch (e: GeminiQuotaException) {
                 settingsRepository.markModelQuotaExhausted(model)
-                onProgress("$model is out of free quota — trying the next model…")
+                lastWhy = "is out of free quota"
             } catch (e: GeminiUnavailableException) {
                 allQuota = false
                 lastFailure = e.message ?: "Gemini request failed"
+                lastWhy = "couldn't answer"
                 // A 404 (bad id) or persistent 5xx might still work on another model — keep going.
             }
         }
@@ -151,12 +166,14 @@ class GeminiClient @Inject constructor(
         key: String,
         onProgress: (String) -> Unit,
         fast: Boolean = false,
-        readTimeoutMs: Int? = null
+        readTimeoutMs: Int? = null,
+        clock: WaitClock = WaitClock(),
+        files: List<InlineFile> = emptyList()
     ): String = withContext(Dispatchers.IO) {
         if (images.isNotEmpty()) onProgress("Compressing and encoding the photo…")
         // Rebuildable so we can drop thinkingConfig and retry if a model rejects it (see below).
         var currentThinking = thinkingLevel
-        var body = buildRequest(prompt, images, temperature, jsonMode, currentThinking).toString()
+        var body = buildRequest(prompt, images, temperature, jsonMode, currentThinking, files).toString()
         val url = URL("$BASE_URL/models/$model:generateContent")
         // Retry transient failures (503 "high demand", other 5xx, network blips) with back-off
         // before giving up — those usually clear in a second or two. A 429 (quota) or a 4xx
@@ -169,8 +186,9 @@ class GeminiClient @Inject constructor(
             // True once the request is sent and we're only waiting for the model — a read timeout
             // there means the model stalled, which retrying the same model rarely fixes.
             var waitingForModel = false
-            onProgress(if (attempt == 0) "Sending the request to the online AI…"
-                       else "Retrying online (attempt ${attempt + 1}/$attempts)…")
+            if (attempt > 0 && clock.note == null) clock.note = "Gemini was busy — trying again"
+            onProgress(if (attempt == 0 && clock.note == null) "Sending the request to the online AI…"
+                       else waitingMessage(clock.seconds(), clock.note))
             try {
                 connection = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
@@ -192,7 +210,7 @@ class GeminiClient @Inject constructor(
                 // rotating reassurance on a *separate* thread while this thread is blocked, so the UI
                 // shows something is actually happening instead of one frozen "waiting…" line.
                 waitingForModel = true
-                val code = awaitWithHeartbeat(onProgress, conn) { conn.responseCode }
+                val code = awaitWithHeartbeat(onProgress, conn, clock) { conn.responseCode }
                 waitingForModel = false
                 when {
                     code == 429 -> {
@@ -227,7 +245,7 @@ class GeminiClient @Inject constructor(
                         if (code == 400 && currentThinking != null && err?.contains("think", ignoreCase = true) == true) {
                             Log.w(TAG, "Model rejected thinkingConfig — retrying without it.")
                             currentThinking = null
-                            body = buildRequest(prompt, images, temperature, jsonMode, null).toString()
+                            body = buildRequest(prompt, images, temperature, jsonMode, null, files).toString()
                             lastFailure = "Gemini HTTP 400 (thinkingConfig)"
                         } else {
                             throw GeminiUnavailableException("Gemini HTTP $code${if (err.isNullOrBlank()) "" else ": ${err.take(300)}"}")
@@ -285,14 +303,14 @@ class GeminiClient @Inject constructor(
     private suspend fun <T> awaitWithHeartbeat(
         onProgress: (String) -> Unit,
         conn: HttpURLConnection,
+        clock: WaitClock,
         block: () -> T
     ): T = coroutineScope {
-        val start = System.currentTimeMillis()
-        onProgress(waitingMessage(0))
+        onProgress(waitingMessage(clock.seconds(), clock.note))
         val ticker = launch(Dispatchers.Default) {
             while (isActive) {
                 delay(HEARTBEAT_MS)
-                onProgress(waitingMessage(((System.currentTimeMillis() - start) / 1000).toInt()))
+                onProgress(waitingMessage(clock.seconds(), clock.note))
             }
         }
         try {
@@ -307,7 +325,8 @@ class GeminiClient @Inject constructor(
      * escalates with time, so a long wait reads as steady progress (and sets the expectation that a
      * deep look can take a minute) instead of a single frozen "waiting…".
      */
-    private fun waitingMessage(seconds: Int): String = when {
+    private fun waitingMessage(seconds: Int, note: String? = null): String = when {
+        note != null -> "$note… (${seconds}s)"
         seconds < 8 -> "Waiting for the AI to reply… (${seconds}s)"
         seconds < 22 -> "The AI is working through it… (${seconds}s)"
         seconds < 45 -> "Still going — a careful look takes a moment… (${seconds}s)"
@@ -315,12 +334,30 @@ class GeminiClient @Inject constructor(
         else -> "Almost done — thanks for hanging on… (${seconds}s)"
     }
 
+    /** "Main model" / "Fallback 2", as Settings and the badge name them; "the backup model" otherwise. */
+    private fun slotName(model: String): String {
+        val slots = listOf(settingsRepository.geminiModel.value, settingsRepository.geminiModel2.value, settingsRepository.geminiModel3.value)
+        return AiSource.slotOf(model, slots)?.let { AiSource.slotLabel(it) } ?: "the backup model"
+    }
+
+    /**
+     * One wait as the user sees it, however many requests it takes: the seconds count from the first
+     * request, and [note] says what changed ("Main model didn't answer — trying Fallback 2").
+     */
+    internal class WaitClock {
+        private val start = System.currentTimeMillis()
+        @Volatile var note: String? = null
+        @Volatile var startedOnce = false
+        fun seconds(): Int = ((System.currentTimeMillis() - start) / 1000).toInt()
+    }
+
     private fun buildRequest(
         prompt: String,
         images: List<Bitmap>,
         temperature: Float,
         jsonMode: Boolean,
-        thinkingLevel: String?
+        thinkingLevel: String?,
+        files: List<InlineFile> = emptyList()
     ): JSONObject {
         val parts = JSONArray().apply {
             put(JSONObject().put("text", prompt))
@@ -333,6 +370,9 @@ class GeminiClient @Inject constructor(
                             .put("data", encodeJpeg(bmp))
                     )
                 )
+            }
+            files.forEach { f ->
+                put(JSONObject().put("inlineData", JSONObject().put("mimeType", f.mimeType).put("data", Base64.encodeToString(f.bytes, Base64.NO_WRAP))))
             }
         }
         // No maxOutputTokens cap on purpose: Gemini 3 is a "thinking" model, so a tight cap
@@ -395,6 +435,9 @@ class GeminiClient @Inject constructor(
         bitmap.compress(Bitmap.CompressFormat.JPEG, 90, stream)
         return Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
     }
+
+    /** A file sent inline with the prompt (a PDF menu). Gemini takes up to ~20 MB per request inline. */
+    class InlineFile(val mimeType: String, val bytes: ByteArray)
 
     companion object {
         private const val TAG = "GeminiClient"

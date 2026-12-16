@@ -29,6 +29,10 @@ object PhoneComms {
     suspend fun describeExercise(context: Context, text: String): Boolean =
         sendMessage(context, WearContract.PATH_DESCRIBE_EXERCISE, text.toByteArray())
 
+    /** A snack pause's outcome (spec 21): [hunger] 0 = not given. */
+    suspend fun snackPause(context: Context, hunger: Int, hadIt: Boolean): Boolean =
+        sendMessage(context, WearContract.PATH_SNACK_PAUSE, "$hunger|${if (hadIt) 1 else 0}".toByteArray())
+
     suspend fun requestStats(context: Context): Boolean =
         sendMessage(context, WearContract.PATH_REQUEST_STATS, ByteArray(0))
 

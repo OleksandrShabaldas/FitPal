@@ -83,6 +83,7 @@ fun CoachScreen(
     onOpenRecipe: (Long) -> Unit,
     onOpenFoodProfile: () -> Unit,
     onOpenMemory: () -> Unit = {},
+    onOpenMenu: (Long) -> Unit = {},
     onSwipeLeft: () -> Unit = {},
     onSwipeRight: () -> Unit = {},
     viewModel: CoachViewModel = hiltViewModel()
@@ -132,6 +133,21 @@ fun CoachScreen(
             verticalArrangement = Arrangement.spacedBy(com.fitpal.app.ui.theme.CardGap + 2.dp)
         ) {
             item { Text("Coach", style = MaterialTheme.typography.headlineLarge, color = Cream) }
+
+            // ---- Ask your coach (spec 20 §4): the in-the-moment tools, first one "What should I order?" ----
+            item {
+                AskYourCoachSection(
+                    onOpenMenu = onOpenMenu,
+                    onUndoSnackbar = { msg ->
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(msg, actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Short) ==
+                            androidx.compose.material3.SnackbarResult.ActionPerformed
+                    }
+                )
+            }
+
+            // ---- Your new habit (spec 21): a proposal waiting, or the one being practised, and the ones built ----
+            item { com.fitpal.app.ui.component.CoachHabitCard() }
 
             // ---- Today ----
             item {

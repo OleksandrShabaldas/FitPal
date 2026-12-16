@@ -38,8 +38,9 @@ object FoodPrompts {
         Then give EVERY dish with 2 or more items a "choices" array with AT LEAST ONE choice (at most
         2): the part of THIS dish the words don't tell you that changes its nutrition most — which
         meat, the cooking fat, fried or baked, the sauce, base or filling ("okroshka" doesn't say
-        kefir or kvass, "pierogi" don't say the filling). A single-item food or a drink gets none:
-        "choices":[]. Each choice: {"label":"<1-2 words: Meat, Fried in, Base, Filling, Sauce>",
+        kefir or kvass, "pierogi" don't say the filling). A single-item food gets ONE choice only when
+        the words leave open WHAT it is ("a pastry": croissant / danish / cinnamon roll), labelled
+        "What is it"; otherwise, and for a drink, "choices":[]. Each choice: {"label":"<1-2 words: Meat, Fried in, Base, Filling, Sauce>",
         "item":"<the name of the item in your items you guessed>","options":[3-5 item objects: your
         guess first, then EVERY other one people commonly use in THIS dish for that part (for a meat
         that's usually chicken, pork, turkey and beef, as fits the dish)]}. Name each the way a
@@ -80,8 +81,9 @@ object FoodPrompts {
         - "choices": EVERY dish with 2 or more items gets AT LEAST ONE (up to 3, most important
           first): the parts the words don't tell that change its nutrition most — which meat or fish,
           the cooking fat, fried or baked, a sauce, base or filling, the cheese (okroshka's base:
-          kefir / kvass / water with sour cream; a pierogi filling). A single-item food or a drink
-          gets none: []. Each {"label":"<1-2 words: Meat, Fried in, Base, Filling, Sauce>","item":"<the
+          kefir / kvass / water with sour cream; a pierogi filling). A single-item food gets ONE choice
+          only when the words leave open WHAT it is ("a pastry": croissant / danish / cinnamon roll),
+          labelled "What is it"; otherwise, and for a drink, []. Each {"label":"<1-2 words: Meat, Fried in, Base, Filling, Sauce>","item":"<the
           item in your items you guessed>","options":[3-5 item objects, your guess first, then EVERY
           other one commonly used in this dish for that part — for a meat usually chicken, pork,
           turkey and beef as fits]}. Name each the way a person would say it ("Pork schnitzel", not
@@ -246,8 +248,11 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
           important first): the parts you can't be sure of from the photo that change its nutrition
           most — which meat or fish (a breaded cutlet: pork / chicken / veal), the cooking fat, fried
           or baked, a hidden filling (pierogi, dumplings, pies), a soup's base (okroshka: kefir / kvass
-          / water with sour cream), a sauce, the cheese, tomato or red pepper. A single-item food or a
-          drink gets none: []. Each {"label":"<1-2 words: Meat, Fried in, Filling, Base, Sauce>",
+          / water with sour cream), a sauce, the cheese, tomato or red pepper. A single-item food gets
+          ONE choice whenever you can't be sure from the photo WHAT it is, labelled "What is it", with
+          the foods it could really be that look like it (pickled yellow peppers / pickled green
+          tomatoes / pepperoncini). Only a food
+          you're sure of, or a drink, gets []. Each {"label":"<1-2 words: Meat, Fried in, Filling, Base, Sauce>",
           "item":"<the item in this dish's items you guessed>","options":[3-5 item objects, your guess
           first, then EVERY other one commonly used in this dish for that part — for a meat usually
           chicken, pork, turkey and beef as fits]}. Name each the way a person would say it ("Pork
@@ -297,7 +302,9 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
             about>","options":[3-5 item objects: that item first, then every other one people commonly
             use in THIS dish (a meat: chicken, pork, turkey, beef as fits), named as people say them,
             never one thing twice]}. An option REPLACES that item: never an extra, never another dish, never
-            something the photo rules out. A dish of one item gets "choices":[].
+            something the photo rules out. A dish of one item gets ONE choice, labelled "What is it", only
+            when you can't be sure from the photo what it is (pickled peppers / pickled tomatoes); a dish
+            of one item you're sure of gets "choices":[].
             NEVER suggest alcohol, plain water, or anything not actually eaten.
             Give each option a realistic per-100 nutrition (light soups 25-60 kcal/100g, oils ~880).
             Reply with ONLY a JSON object in exactly this format and nothing else:
@@ -844,5 +851,64 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
         Example item: $PLAN_ITEM_EXAMPLE
 
         ${planShape(mealTypes)}
+    """.trimIndent()
+
+    // ---------------------------------------------------------------- "What should I order?" (spec 20 §4)
+
+    private const val MENU_SHAPE = """{"restaurant":"<name if printed, else empty>","dishes":[{"name":"<exactly as printed>","section":"<menu section>","description":"<printed description, short>","price":"<as printed, or empty>","grams":0,"kcal":0,"protein":0,"fat":0,"carbs":0,"fiber":0,"printedKcal":false,"isDrink":false}],"picks":[{"dish":"<a name from dishes, exactly>","category":"protein|fibre|light|sweet|hungry|quick|balanced","label":"<the kind in 2-4 words, e.g. Protein boost>","why":"<one sentence, max 90 characters, about THEIR day>","detail":"<2-3 sentences: the fuller reason, using their numbers>","tip":"<what to ask the waiter, max 40 characters, or empty>","habitFit":"<how it suits their current habit, max 40 characters, or empty>","grams":0,"kcal":0,"protein":0,"fat":0,"carbs":0,"fiber":0}]}"""
+
+    private const val MENU_RULES = """
+        READING THE MENU
+        - Read every dish and drink on every page, even if the photo is blurry, tilted or in another language. Use the
+          exact printed name (keep the original language; you may add nothing). Never invent dishes that aren't there.
+        - grams is one normal restaurant portion's weight (ml for drinks); kcal/protein/fat/carbs/fiber are for that
+          whole portion. If the menu prints calories, use them and
+          set printedKcal true; otherwise estimate from the description and typical restaurant portions (restaurants use
+          more oil, butter and sugar than home cooking — don't underestimate).
+
+        PICKING
+        - Up to 3 picks, each a DIFFERENT category. Choose the categories this person needs right now from the facts
+          (what's left today, what they've been short on, what they've told the coach, the time of day, their goal) —
+          e.g. protein when protein is short, sweet when evenings are when sweets win, hungry when lots is left late in
+          the day, light when little is left. Fewer than 3 is fine if the menu is small.
+        - Every pick must fit: inside what's left today, no allergen, nothing they won't eat, no food-limit cap crossed.
+          If nothing fits, still pick the closest and say so in "why".
+        - "why" talks about THEM ("Your protein's been short four days running"), not the dish's virtues in general.
+        - "tip" is one small, realistic change to ask for (sauce on the side, no extra oil, half the fries), or empty.
+        - A dish can be a combination of two menu items only if both are listed — then "dish" is the main one and the
+          other goes in "why".
+    """
+
+    /** Online: the whole menu (images or a PDF) + the facts, one call that reads it all and picks. */
+    fun menuOnline(facts: String, fancy: String): String = """
+        You are a nutrition coach at a restaurant table with this person. The attached image(s) or PDF are the menu.
+
+        $facts
+        ${if (fancy.isNotBlank()) "They said they fancy: \u201C${fancy.trim()}\u201D" else ""}
+
+        ${MENU_RULES.trimIndent()}
+
+        Reply with ONLY this JSON (no markdown):
+        $MENU_SHAPE
+    """.trimIndent()
+
+    /**
+     * On the phone: one page at a time, simpler (the small model reads menus poorly — the user chose to allow it for
+     * photos anyway, O2). The pages' answers are merged in code.
+     */
+    fun menu(facts: String, fancy: String): String = """
+        This photo is a page of a restaurant menu. List every dish on it, then pick up to 3 for this person.
+
+        $facts
+        ${if (fancy.isNotBlank()) "They fancy: ${fancy.trim()}" else ""}
+
+        Rules: use the exact printed dish names. kcal, protein, fat, carbs, fiber are for one restaurant portion;
+        estimate if not printed. Picks: each a different category (protein, fibre, light, sweet, hungry, quick,
+        balanced), each must fit what's left today and avoid their allergies. "why" is one short sentence about them.
+
+        Example answer:
+        {"restaurant":"","dishes":[{"name":"Grilled salmon","section":"Mains","description":"with greens","price":"18","grams":350,"kcal":520,"protein":38,"fat":30,"carbs":20,"fiber":5,"printedKcal":false,"isDrink":false}],"picks":[{"dish":"Grilled salmon","category":"protein","label":"Protein boost","why":"Your protein is low today and this fits.","detail":"","tip":"Dressing on the side","habitFit":"","grams":350,"kcal":520,"protein":38,"fat":30,"carbs":20,"fiber":5}]}
+
+        Reply with ONLY the JSON.
     """.trimIndent()
 }

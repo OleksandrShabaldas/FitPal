@@ -292,7 +292,6 @@ fun DescribeFoodScreen(
                                 reason = state.onlineFailedReason,
                                 primary = "Try online again" to { viewModel.retryOnline() },
                                 secondary = "Use on-device" to { viewModel.useOnDevice() },
-                                tertiary = "Cancel" to { viewModel.cancelAnalysis() },
                                 modifier = fade()
                             )
                         } else {
@@ -367,7 +366,13 @@ fun DescribeFoodScreen(
                     else -> phase == AnalysisPhase.RESULTS
                 },
                 wideAction = analyse && phase != AnalysisPhase.WORKING,
-                onCancel = if (phase == AnalysisPhase.WORKING) viewModel::stopAnalysis else null,
+                // The "Online AI isn't available" card's Cancel lives here too (the 16 Dec review, #2) — it used
+                // to be squeezed into a one-letter column beside the card's two buttons.
+                onCancel = when {
+                    phase == AnalysisPhase.WORKING -> viewModel::stopAnalysis
+                    phase == AnalysisPhase.FAILED && state.onlineFailedReason != null -> viewModel::cancelAnalysis
+                    else -> null
+                },
                 onAction = {
                     if (analyse) {
                         editingDescription = false

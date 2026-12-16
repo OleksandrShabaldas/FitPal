@@ -130,11 +130,16 @@ class BarcodeRepository @Inject constructor(
             else -> "Product $code"
         }
 
-        val kcal = nutriments.optDouble("energy-kcal_100g", 0.0).toFloat()
         val protein = nutriments.optDouble("proteins_100g", 0.0).toFloat()
         val fat = nutriments.optDouble("fat_100g", 0.0).toFloat()
         val carbs = nutriments.optDouble("carbohydrates_100g", 0.0).toFloat()
         val fiber = nutriments.optDouble("fiber_100g", 0.0).toFloat()
+        // Many products give energy only in kJ (the 16 Dec review, #5); then the macros.
+        val kcal = com.fitpal.app.domain.FoodEnergy.kcalPer100g(
+            kcal = nutriments.optDouble("energy-kcal_100g", 0.0).toFloat(),
+            protein = protein, fat = fat, carbs = carbs, fiber = fiber,
+            kj = nutriments.optDouble("energy-kj_100g", nutriments.optDouble("energy_100g", 0.0)).toFloat()
+        )
 
         // A drink by Open Food Facts' own categories, or sold by volume ("500 ml", "1,5 l").
         val drink = isBeverage(product)

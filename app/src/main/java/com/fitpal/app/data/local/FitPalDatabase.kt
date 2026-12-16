@@ -51,8 +51,10 @@ import com.fitpal.app.data.local.entity.WeightEntryEntity
         GalleryCategoryEntity::class,
         GalleryFoodEntity::class,
         GalleryIngredientEntity::class,
+        com.fitpal.app.data.local.entity.HabitEntity::class,
         MealLogEntity::class,
         MealLogItemEntity::class,
+        com.fitpal.app.data.local.entity.MenuScanEntity::class,
         PlannedMealEntity::class,
         SavedWorkoutEntity::class,
         StepEntryEntity::class,
@@ -62,7 +64,7 @@ import com.fitpal.app.data.local.entity.WeightEntryEntity
         UsdaFoodEntity::class,
         WeightEntryEntity::class
     ],
-    version = 37,
+    version = 39,
     exportSchema = true
 )
 abstract class FitPalDatabase : RoomDatabase() {
@@ -77,6 +79,8 @@ abstract class FitPalDatabase : RoomDatabase() {
     abstract fun mealLogDao(): MealLogDao
     abstract fun nutritionDao(): NutritionDao
     abstract fun plannedMealDao(): PlannedMealDao
+    abstract fun menuScanDao(): com.fitpal.app.data.local.dao.MenuScanDao
+    abstract fun habitDao(): com.fitpal.app.data.local.dao.HabitDao
     abstract fun stepDao(): StepDao
     abstract fun trailDao(): TrailDao
     abstract fun weightDao(): WeightDao
@@ -613,6 +617,31 @@ abstract class FitPalDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE coach_memory ADD COLUMN approach TEXT")
                 db.execSQL("ALTER TABLE coach_memory ADD COLUMN status TEXT")
                 db.execSQL("ALTER TABLE coach_memory ADD COLUMN reasonMine INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /** 2.20 (spec 20 §4): menus the coach read, kept as text for "Recent menus". */
+        val MIGRATION_37_38 = object : Migration(37, 38) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `menu_scans` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `restaurant` TEXT NOT NULL, `answerJson` TEXT NOT NULL, " +
+                        "`source` TEXT, `model` TEXT, `fancy` TEXT NOT NULL)"
+                )
+            }
+        }
+
+        /** 2.20 (spec 21): "Your new habit" — one habit at a time, and the ones you've built. */
+        val MIGRATION_38_39 = object : Migration(38, 39) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `habits` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `text` TEXT NOT NULL, " +
+                        "`short` TEXT NOT NULL, `reason` TEXT NOT NULL, `reasonsJson` TEXT NOT NULL, `cue` TEXT NOT NULL, " +
+                        "`cueKind` TEXT NOT NULL, `cueDone` INTEGER NOT NULL, `why` TEXT NOT NULL, `tipsJson` TEXT NOT NULL, " +
+                        "`meal` TEXT NOT NULL, `measure` TEXT NOT NULL, `status` TEXT NOT NULL, `proposedAt` INTEGER NOT NULL, " +
+                        "`startedAt` INTEGER, `endedAt` INTEGER, `notes` TEXT NOT NULL, `mineText` INTEGER NOT NULL, " +
+                        "`graduationAskedFor` TEXT, `source` TEXT, `model` TEXT)"
+                )
             }
         }
     }

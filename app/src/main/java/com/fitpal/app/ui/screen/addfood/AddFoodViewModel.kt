@@ -52,6 +52,9 @@ class AddFoodViewModel @Inject constructor(
     val loggingForToday: Boolean =
         mealLogContext.pendingDate.let { it == null || it == LocalDate.now().toString() }
 
+    /** The meal a log made now falls into (the habit line shows only when the habit is about it). */
+    val mealTypeNow: String get() = mealRepository.defaultMealType()
+
     /**
      * One-tap re-log of a recent food. Honours the meal category / date the user was on when they
      * opened "+" (consuming the handoff so a sub-flow doesn't reuse it), else the time-of-day meal

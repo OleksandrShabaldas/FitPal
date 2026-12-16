@@ -2,6 +2,8 @@
 <resources>
     <string name="app_name">FitPal</string>
     <string name="water_tile_label">FitPal water</string>
+    <string name="habit_tile_label">Your new habit</string>
+    <string name="habit_tile_description">The habit you\'re practising, and a snack pause</string>
     <string name="water_tile_description">Quick-add water to FitPal</string>
     <string name="fasting_tile_label">FitPal fasting</string>
     <string name="fasting_tile_description">Your fasting timer at a glance</string>

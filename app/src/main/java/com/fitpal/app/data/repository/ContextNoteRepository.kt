@@ -11,7 +11,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class ContextNoteRepository @Inject constructor(
-    private val contextNoteDao: ContextNoteDao
+    private val contextNoteDao: ContextNoteDao,
+    private val habits: HabitRepository
 ) {
     /** Record an answer (or "skipped"). */
     suspend fun save(date: String, period: String, question: String, answer: String) {
@@ -33,6 +34,19 @@ class ContextNoteRepository @Inject constructor(
      * ([period] + [periodKey]) so the next overview can read "you asked X, they said Y". Answering
      * again just adds a newer row; the latest one wins.
      */
+    /** A snack pause's outcome (spec 21), dated today: "Hunger 2 of 5 · not now". */
+    suspend fun saveSnackPause(hunger: Int?, hadIt: Boolean) {
+        val time = java.time.LocalTime.now().let { com.fitpal.app.domain.ClockFormat.minuteOfDay(it.hour * 60 + it.minute) }
+        contextNoteDao.insert(
+            ContextNoteEntity(
+                date = java.time.LocalDate.now().toString(), period = "daily",
+                question = "Snack pause at $time: how hungry, and did you have it?",
+                answer = listOfNotNull(hunger?.let { "Hunger $it of 5" }, if (hadIt) "had it" else "not now").joinToString(" · "),
+                kind = ContextNoteEntity.KIND_SNACK_PAUSE
+            )
+        )
+    }
+
     suspend fun saveFollowUp(period: String, periodKey: String, question: String, answer: String) {
         contextNoteDao.insert(
             ContextNoteEntity(
@@ -40,6 +54,8 @@ class ContextNoteRepository @Inject constructor(
                 kind = ContextNoteEntity.KIND_FOLLOW_UP
             )
         )
+        // The graduation question for "Your new habit" (spec 21): its answer can finish or stop the habit.
+        runCatching { habits.onAnswer(periodKey, answer) }
     }
 
     /** Answers given after [sinceMillis] within the last [days] days, newest first (the coach memory's pending ones). */

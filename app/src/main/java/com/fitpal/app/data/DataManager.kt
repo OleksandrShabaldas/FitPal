@@ -40,7 +40,11 @@ class DataManager @Inject constructor(
         // The meal planner's ideas and scheduled meals (2.13).
         "planned_meals",
         // What the AI coach knows about you (2.18).
-        "coach_memory"
+        "coach_memory",
+        // Menus the coach read for "What should I order?" (2.20, text only).
+        "menu_scans",
+        // Your new habit and the habits you've built (2.20).
+        "habits"
     )
 
     /** Write all user data as JSON to [uri]. Returns true on success. */
@@ -88,6 +92,9 @@ class DataManager @Inject constructor(
             root.put("caffeine_quick_drinks", JSONArray(settings.caffeineQuickDrinks.value))
             // The caffeine planner left open or folded (2.17).
             root.put("caffeine_planner_open", settings.caffeinePlannerOpen.value)
+            root.put("weight_breakdown_open", settings.weightBreakdownOpen.value)
+            root.put("habit_morning_line", settings.habitMorningLine.value)
+            root.put("habit_before_meal", settings.habitBeforeMeal.value)
             // The Maintenance estimate card on resting or with activity (2.19).
             root.put("maintenance_with_activity", settings.maintenanceWithActivity.value)
             context.contentResolver.openOutputStream(uri)?.use { out ->
@@ -167,6 +174,9 @@ class DataManager @Inject constructor(
                 settings.setCaffeineQuickDrinks((0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } })
             }
             if (root.has("caffeine_planner_open")) settings.setCaffeinePlannerOpen(root.optBoolean("caffeine_planner_open", true))
+            if (root.has("weight_breakdown_open")) settings.setWeightBreakdownOpen(root.optBoolean("weight_breakdown_open", false))
+            if (root.has("habit_morning_line")) settings.setHabitMorningLine(root.optBoolean("habit_morning_line", true))
+            if (root.has("habit_before_meal")) settings.setHabitBeforeMeal(root.optBoolean("habit_before_meal", true))
             if (root.has("maintenance_with_activity")) settings.setMaintenanceWithActivity(root.optBoolean("maintenance_with_activity", false))
             root.optJSONArray("analytics_collapsed")?.let { arr ->
                 settings.setAnalyticsCollapsed((0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }.toSet())

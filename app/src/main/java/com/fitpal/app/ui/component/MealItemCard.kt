@@ -128,9 +128,13 @@ fun MealItemCard(
     /** Folded: name · kcal · one line of what's in it; tap → [onExpand], which also folds it again. */
     collapsed: Boolean = false,
     onExpand: (() -> Unit)? = null,
-    /** Other likely names for this dish ("Not fish & chips? Fish tacos · Fish burger"), and the pick. */
-    alternatives: List<String> = emptyList(),
-    onPickAlternative: ((Int) -> Unit)? = null
+    /**
+     * The likely names for the whole dish, [dishSelected] the one it has now: the "Dish" row on top of
+     * "Not sure about" (the 16 Dec review, #4 — it used to be a "Not X? Y" line under the name).
+     */
+    dishNames: List<String> = emptyList(),
+    dishSelected: Int = 0,
+    onPickDish: ((Int) -> Unit)? = null
 ) {
     var renaming by remember { mutableStateOf(false) }
     if (renaming && onRename != null) {
@@ -163,7 +167,6 @@ fun MealItemCard(
                 itemSummary(content), style = MaterialTheme.typography.bodySmall, color = CreamMuted,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            AlternativesLine(content.name, alternatives, onPickAlternative)
         }
         return
     }
@@ -189,7 +192,6 @@ fun MealItemCard(
                 )
                 if (onExpand != null) CardIcon(Icons.Default.KeyboardArrowUp, "Fold ${content.name}", CreamMuted, onExpand)
             }
-            AlternativesLine(content.name, alternatives, onPickAlternative)
             Spacer(Modifier.height(DishHeaderGap))
         }
 
@@ -273,24 +275,19 @@ fun MealItemCard(
             val shown = if (onPickChoice == null) emptyList() else content.choices.withIndex().filter { (_, g) ->
                 content.ingredients.any { it.name.equals(g.current?.name, ignoreCase = true) }
             }
-            if (shown.isNotEmpty() && onPickChoice != null) {
+            // The dish's own name comes first, as a "Dish" row, when the AI had other likely names for it.
+            val dishRow = onPickDish != null && dishNames.size > 1
+            if ((shown.isNotEmpty() && onPickChoice != null) || dishRow) {
                 Column {
                     Text("Not sure about", style = MaterialTheme.typography.titleSmall, color = Cream, modifier = Modifier.padding(bottom = 6.dp))
+                    if (dishRow) {
+                        ChoiceRow("Dish", dishNames, dishSelected, top = 0.dp) { o -> onPickDish?.invoke(o) }
+                    }
                     shown.forEachIndexed { i, (g, group) ->
-                        Row(Modifier.fillMaxWidth().padding(top = if (i > 0) 6.dp else 0.dp), verticalAlignment = Alignment.Top) {
-                            Text(
-                                group.label, style = MaterialTheme.typography.labelMedium, color = CreamFaint, maxLines = 2,
-                                modifier = Modifier.width(68.dp).padding(top = 5.dp, end = 6.dp)
-                            )
-                            FlowRow(
-                                modifier = Modifier.weight(1f),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                group.options.forEachIndexed { o, option ->
-                                    ChoiceChip(option.name, selected = o == group.selected) { onPickChoice(g, o) }
-                                }
-                            }
-                        }
+                        ChoiceRow(
+                            group.label, group.options.map { it.name }, group.selected,
+                            top = if (i > 0 || dishRow) 6.dp else 0.dp
+                        ) { o -> onPickChoice?.invoke(g, o) }
                     }
                 }
             }
@@ -338,18 +335,22 @@ private fun itemSummary(content: MealItemContent): String = when {
     else -> weightLabel(content.ingredients, content.grams, content.isDrink) + if (content.isDrink) " · drink" else ""
 }
 
-/** "Not {current}? alt1 · alt2" — the other likely names, each a gold link that switches to it. */
+/** One "Not sure about" row: a short label on the left, the options as chips that wrap. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AlternativesLine(current: String, alternatives: List<String>, onPick: ((Int) -> Unit)?) {
-    if (alternatives.isEmpty() || onPick == null) return
-    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Not ${current}? ", style = MaterialTheme.typography.bodySmall, color = CreamMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        alternatives.forEachIndexed { i, name ->
-            if (i > 0) Text(" · ", style = MaterialTheme.typography.bodySmall, color = CreamMuted)
-            Text(
-                name, style = MaterialTheme.typography.bodySmall, color = com.fitpal.app.ui.theme.GoldLight, maxLines = 1,
-                modifier = Modifier.clickable { onPick(i) }
-            )
+private fun ChoiceRow(label: String, options: List<String>, selected: Int, top: androidx.compose.ui.unit.Dp, onPick: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = top), verticalAlignment = Alignment.Top) {
+        Text(
+            label, style = MaterialTheme.typography.labelMedium, color = CreamFaint, maxLines = 2,
+            modifier = Modifier.width(68.dp).padding(top = 5.dp, end = 6.dp)
+        )
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            options.forEachIndexed { o, name ->
+                ChoiceChip(name, selected = o == selected) { onPick(o) }
+            }
         }
     }
 }

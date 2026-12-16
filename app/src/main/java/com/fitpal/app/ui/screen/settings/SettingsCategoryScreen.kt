@@ -162,6 +162,7 @@ fun SettingsCategoryScreen(
                     SettingsAnchor("reminder_daily", focus) { DailyReminderCard(viewModel) }
                     SettingsAnchor("reminder_meals", focus) { MealRemindersCard(viewModel) }
                     SettingsAnchor("reminder_overviews", focus) { OverviewRemindersCard(viewModel) }
+                    SettingsAnchor("habit", focus) { HabitRemindersCard(viewModel) }
                     SettingsAnchor("reliability", focus) { BackgroundReliabilitySection(viewModel) }
                 }
                 "activity" -> {
@@ -964,6 +965,35 @@ private fun OverviewRemindersCard(viewModel: SettingsViewModel) {
     }
 }
 
+/** "Your new habit" notifications (spec 21): the morning line and the nudge before the meal — at most two a day. */
+@Composable
+private fun HabitRemindersCard(viewModel: SettingsViewModel) {
+    val morning by viewModel.habitMorningLine.collectAsStateWithLifecycle()
+    val beforeMeal by viewModel.habitBeforeMeal.collectAsStateWithLifecycle()
+    Box(modifier = Modifier.fillMaxWidth().glass()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Your new habit", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("While you're practising a habit from your coach. Never more than two a day.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Morning line", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    Text("At your wake-up time", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                FpSwitch(checked = morning, onCheckedChange = viewModel::setHabitMorningLine)
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Before the meal", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Only on days when you usually eat it at the same time", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                FpSwitch(checked = beforeMeal, onCheckedChange = viewModel::setHabitBeforeMeal)
+            }
+        }
+    }
+}
+
 /**
  * Grants the permissions scheduled reminders/overviews need to fire on time: exact alarms and a
  * battery-optimisation exemption. Without these, Android's Doze mode drops the alarms after a day or
@@ -1062,10 +1092,14 @@ private fun ReminderRow(
     }
     if (enabled) {
         TimePickRow(if (kind.weekly) "Sunday time" else "Time", minutes) { viewModel.setReminder(kind, true, it) }
-        if (kind.supportsDays) {
+        // The weigh-in: "Only when I'm home" replaces the days when on (spec 20 §3).
+        val wifiOnly by viewModel.weighInWifiOnly.collectAsStateWithLifecycle()
+        val homeWifi = kind == com.fitpal.app.domain.model.ReminderKind.WEIGHT
+        if (kind.supportsDays && !(homeWifi && wifiOnly)) {
             val days = state?.days ?: com.fitpal.app.domain.model.ReminderState.ALL_DAYS
             WeekdayPicker(days) { viewModel.setReminderDays(kind, it) }
         }
+        if (homeWifi) HomeWifiRow(viewModel)
     }
 }
 

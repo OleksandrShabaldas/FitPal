@@ -375,7 +375,11 @@ fun SetupPill(label: String, selected: Boolean, modifier: Modifier = Modifier, o
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) GoldLight else Cream, maxLines = 1)
+        // One line; a label longer than the row ends with "…" rather than being cut mid-letter.
+        Text(
+            label, style = MaterialTheme.typography.labelLarge, color = if (selected) GoldLight else Cream, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
     }
 }
 

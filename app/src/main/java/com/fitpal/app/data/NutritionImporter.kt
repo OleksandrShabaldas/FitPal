@@ -142,7 +142,7 @@ class NutritionImporter @Inject constructor(
                 UsdaFoodEntity(
                     fdcId = fdcId,
                     description = desc,
-                    caloriesPer100g = n[0],
+                    caloriesPer100g = kcalOf(n),
                     proteinPer100g = n[1],
                     fatPer100g = n[2],
                     carbsPer100g = n[3],
@@ -319,12 +319,13 @@ class NutritionImporter @Inject constructor(
             val iCode = col("code", "barcode")
             val iName = col("name", "product_name")
             val iKcal = col("kcal_100g", "energy-kcal_100g", "kcal", "calories")
+            val iKj = col("energy-kj_100g", "energy_100g", "kj_100g")
             val iPro = col("protein_100g", "proteins_100g", "protein")
             val iFat = col("fat_100g", "fat")
             val iCarb = col("carbs_100g", "carbohydrates_100g", "carbs")
             val iFib = col("fiber_100g", "fibre_100g", "fiber", "fibre")
             val iServ = col("serving_g", "serving_quantity", "serving")
-            if (iName < 0 || iKcal < 0) {
+            if (iName < 0 || (iKcal < 0 && iKj < 0)) {
                 throw IOException("CSV needs at least a name and a kcal column")
             }
 
@@ -333,11 +334,15 @@ class NutritionImporter @Inject constructor(
             readLines(reader) { cols ->
                 val name = cols.getOrNull(iName)?.trim().orEmpty()
                 if (name.isEmpty()) return@readLines
-                val kcal = cols.getOrNull(iKcal)?.toFloatOrNull() ?: 0f
                 val pro = if (iPro >= 0) cols.getOrNull(iPro)?.toFloatOrNull() ?: 0f else 0f
                 val fat = if (iFat >= 0) cols.getOrNull(iFat)?.toFloatOrNull() ?: 0f else 0f
                 val carb = if (iCarb >= 0) cols.getOrNull(iCarb)?.toFloatOrNull() ?: 0f else 0f
                 val fib = if (iFib >= 0) cols.getOrNull(iFib)?.toFloatOrNull() ?: 0f else 0f
+                val kcal = com.fitpal.app.domain.FoodEnergy.kcalPer100g(
+                    kcal = if (iKcal >= 0) cols.getOrNull(iKcal)?.toFloatOrNull() ?: 0f else 0f,
+                    protein = pro, fat = fat, carbs = carb, fiber = fib,
+                    kj = if (iKj >= 0) cols.getOrNull(iKj)?.toFloatOrNull() ?: 0f else 0f
+                )
                 if (kcal <= 0f && pro <= 0f && fat <= 0f && carb <= 0f) return@readLines
                 val code = if (iCode >= 0) cols.getOrNull(iCode)?.trim().orEmpty() else ""
                 val serving = if (iServ >= 0) cols.getOrNull(iServ)?.toFloatOrNull()?.takeIf { it > 0f } else null
@@ -383,7 +388,7 @@ class NutritionImporter @Inject constructor(
                             val slot = NUTRIENT_SLOTS[nid] ?: return@readLines
                             val fdc = cols.getOrNull(idxFdc)?.toIntOrNull() ?: return@readLines
                             val amt = cols.getOrNull(idxAmt)?.toFloatOrNull() ?: return@readLines
-                            out.getOrPut(fdc) { FloatArray(5) }[slot] = amt
+                            out.getOrPut(fdc) { FloatArray(SLOT_COUNT) }[slot] = amt
                         }
                     }
                     break
@@ -417,7 +422,7 @@ class NutritionImporter @Inject constructor(
                             if (n[0] <= 0f && n[1] <= 0f && n[2] <= 0f && n[3] <= 0f) return@readLines
                             val desc = cols.getOrNull(idxDesc)?.trim().orEmpty()
                             if (desc.isEmpty()) return@readLines
-                            batch.add(UsdaFoodEntity(fdc, desc, n[0], n[1], n[2], n[3], null, "Branded", fiberWithinCarbs(n[4], n[3])))
+                            batch.add(UsdaFoodEntity(fdc, desc, kcalOf(n), n[1], n[2], n[3], null, "Branded", fiberWithinCarbs(n[4], n[3])))
                             if (batch.size >= BATCH_SIZE) {
                                 nutritionDao.insertAllBlocking(batch)
                                 inserted += batch.size
@@ -531,7 +536,7 @@ class NutritionImporter @Inject constructor(
             val slot = NUTRIENT_SLOTS[nutrientId] ?: return@readLines
             val fdcId = cols.getOrNull(idxFdc)?.toIntOrNull() ?: return@readLines
             val amount = cols.getOrNull(idxAmt)?.toFloatOrNull() ?: return@readLines
-            out.getOrPut(fdcId) { FloatArray(5) }[slot] = amount
+            out.getOrPut(fdcId) { FloatArray(SLOT_COUNT) }[slot] = amount
         }
     }
 
@@ -597,7 +602,19 @@ class NutritionImporter @Inject constructor(
             1003 to 1, // Protein
             1004 to 2, // Total lipid (fat)
             1005 to 3, // Carbohydrate, by difference
-            1079 to 4  // Fiber, total dietary
+            1079 to 4, // Fiber, total dietary
+            // Energy the other ways a food can carry it (the 16 Dec review, #5): many branded foods have no
+            // 1008 row at all and came in at 0 kcal. Read through FoodEnergy.kcalPer100g.
+            2047 to 5, // Energy (Atwater General Factors), kcal
+            2048 to 6, // Energy (Atwater Specific Factors), kcal
+            1062 to 7  // Energy, kJ
+        )
+        private const val SLOT_COUNT = 8
+
+        /** The food's kcal per 100 g from whichever energy field it has, else its macros. */
+        private fun kcalOf(n: FloatArray): Float = com.fitpal.app.domain.FoodEnergy.kcalPer100g(
+            kcal = n[0], protein = n[1], fat = n[2], carbs = n[3], fiber = n[4],
+            atwaterKcal = if (n[6] > 0f) n[6] else n[5], kj = n[7]
         )
     }
 }

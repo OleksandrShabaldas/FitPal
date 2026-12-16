@@ -47,6 +47,11 @@ sealed class Screen(val route: String) {
     data object FoodProfile : Screen("food_profile")
     /** What the AI coach knows about the user (the 17 Nov review, #2). */
     data object CoachMemory : Screen("coach_memory")
+    /** "What should I order?" — the coach's picks for one read menu (spec 20 §4). */
+    data object MenuResult : Screen("menu_result/{scanId}") {
+        const val ARG_ID = "scanId"
+        fun buildRoute(scanId: Long): String = "menu_result/$scanId"
+    }
     /** One plan's recipes (a meal, a day or a week); "saved" lists the ideas kept for later. */
     data object PlanResults : Screen("plan_results/{requestId}") {
         const val ARG_REQUEST_ID = "requestId"

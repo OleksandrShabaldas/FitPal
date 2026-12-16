@@ -330,7 +330,6 @@ fun AnalysisScreen(
                                         reason = state.onlineFailedReason,
                                         primary = "Try online again" to { viewModel.retryOnline() },
                                         secondary = "Use on-device" to { viewModel.useOnDevice() },
-                                        tertiary = "Cancel" to { viewModel.cancelAnalysis() },
                                         modifier = fade()
                                     )
                                 } else {
@@ -358,9 +357,10 @@ fun AnalysisScreen(
                                     )
                                 }
                                 itemsIndexed(foods, key = { i, _ -> "dish_$i" }) { foodIndex, food ->
-                                    // "Not X? …" lives on the dish it's about: the plate's one dish (drinks are never candidates).
-                                    val alternatives = if (state.dishCandidates.isNotEmpty() && !food.isDrink && foodIndex == 0) {
-                                        state.dishCandidates.mapIndexedNotNull { i, c -> if (i == state.selectedDishIndex) null else i to c.label }
+                                    // The likely dish names are the "Dish" row of "Not sure about" on the dish they're about:
+                                    // the plate's one dish (drinks are never candidates). The picked one shows its current name.
+                                    val dishNames = if (state.dishCandidates.size > 1 && !food.isDrink && foodIndex == 0) {
+                                        state.dishCandidates.mapIndexed { i, c -> if (i == state.selectedDishIndex) food.label else c.label }
                                     } else emptyList()
                                     MealItemCard(
                                         content = food.toMealItemContent(),
@@ -370,8 +370,9 @@ fun AnalysisScreen(
                                         onExpand = if (oneDish) null else ({
                                             folded = if (foodIndex in folded) folded - foodIndex else folded + foodIndex
                                         }),
-                                        alternatives = alternatives.map { it.second },
-                                        onPickAlternative = { i -> alternatives.getOrNull(i)?.let { viewModel.selectDish(it.first) } },
+                                        dishNames = dishNames,
+                                        dishSelected = state.selectedDishIndex,
+                                        onPickDish = { i -> if (i != state.selectedDishIndex) viewModel.selectDish(i) },
                                         onIngredientGramsChanged = { ii, g -> viewModel.updateIngredientGrams(foodIndex, ii, g) },
                                         onIngredientRemoved = { ii -> viewModel.removeIngredient(foodIndex, ii) },
                                         onIngredientDrinkChanged = { ii, drink -> viewModel.setIngredientDrink(foodIndex, ii, drink) },
@@ -435,7 +436,13 @@ fun AnalysisScreen(
                         },
                         actionEnabled = phase == AnalysisPhase.READY || phase == AnalysisPhase.RESULTS,
                         wideAction = phase == AnalysisPhase.READY,
-                        onCancel = if (phase == AnalysisPhase.WORKING) viewModel::stopAnalysis else null,
+                        // The "Online AI isn't available" card's Cancel lives here too (the 16 Dec review, #2) — it used
+                        // to be squeezed into a one-letter column beside the card's two buttons.
+                        onCancel = when {
+                            phase == AnalysisPhase.WORKING -> viewModel::stopAnalysis
+                            phase == AnalysisPhase.FAILED && state.onlineFailedReason != null -> viewModel::cancelAnalysis
+                            else -> null
+                        },
                         onAction = {
                             if (phase == AnalysisPhase.READY) viewModel.startAnalysis()
                             else fastingGuard.attempt(

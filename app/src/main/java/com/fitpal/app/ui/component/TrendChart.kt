@@ -50,10 +50,32 @@ fun TrendChart(
     height: Dp = 150.dp,
     minOverride: Float? = null,
     maxOverride: Float? = null,
-    valueFormatter: (Float) -> String = { it.roundToInt().toString() }
+    valueFormatter: (Float) -> String = { it.roundToInt().toString() },
+    /**
+     * One colour per gap between consecutive real points (the weight breakdown's causes, spec 20 §1). Null = the
+     * usual single-colour line. The fill under the line stays [accent].
+     */
+    segmentColors: List<Color>? = null,
+    /** A second series drawn dashed on the same scale (the weight page's fat trend). */
+    overlay: List<Float?>? = null,
+    overlayColor: Color = Cream,
+    /** Tap → the index (into [values]) of the nearest real point. Null = taps do nothing. */
+    onPointTap: ((Int) -> Unit)? = null,
+    /** A point drawn with a ring (the tapped one). */
+    selectedIndex: Int? = null
 ) {
     val labelArgb = CreamFaint.toArgb()
-    Canvas(modifier = modifier.fillMaxWidth().height(height * LocalChartScale.current)) {
+    val tapModifier = if (onPointTap == null) Modifier else Modifier.pointerInput(values) {
+        detectTapGestures { pos ->
+            val n = values.size
+            if (n < 2) return@detectTapGestures
+            val chartW = (size.width - 42f - 4f).coerceAtLeast(1f)
+            val nearest = values.indices.filter { values[it] != null }
+                .minByOrNull { kotlin.math.abs(4f + it.toFloat() / (n - 1) * chartW - pos.x) }
+            nearest?.let(onPointTap)
+        }
+    }
+    Canvas(modifier = modifier.fillMaxWidth().height(height * LocalChartScale.current).then(tapModifier)) {
         val n = values.size
         val idxVals = values.mapIndexedNotNull { i, v -> if (v != null) i to v else null }
         if (idxVals.size < 2 || n < 2) return@Canvas
@@ -88,6 +110,7 @@ fun TrendChart(
             addAll(raw)
             if (band) centers.forEach { add(it + half); add(it - half) }
             target?.let { add(it) }
+            overlay?.filterNotNull()?.let { addAll(it) }
         }
         var yMin = candidates.min()
         var yMax = candidates.max()
@@ -147,9 +170,46 @@ fun TrendChart(
             )
         }
 
+        // ---- overlay (dashed) ----
+        overlay?.let { ov ->
+            val ovPts = ov.mapIndexedNotNull { i, v -> if (v != null && i < n) Offset(xFor(i), yFor(v)) else null }
+            if (ovPts.size >= 2) drawPath(
+                smoothPath(ovPts), overlayColor.copy(alpha = 0.7f),
+                style = Stroke(width = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+            )
+        }
+
         // ---- glow + line ----
-        drawPath(linePath, accent.copy(alpha = 0.22f), style = Stroke(width = 7f))
-        drawPath(linePath, accent, style = Stroke(width = 3f))
+        val colors = segmentColors?.takeIf { it.size == pts.size - 1 }
+        if (colors == null) {
+            drawPath(linePath, accent.copy(alpha = 0.22f), style = Stroke(width = 7f))
+            drawPath(linePath, accent, style = Stroke(width = 3f))
+        } else {
+            // The same spline, one segment at a time in its own colour.
+            for (i in 0 until pts.size - 1) {
+                val seg = Path().apply {
+                    moveTo(pts[i].x, pts[i].y)
+                    val p0 = pts[if (i - 1 >= 0) i - 1 else i]
+                    val p1 = pts[i]
+                    val p2 = pts[i + 1]
+                    val p3 = pts[if (i + 2 < pts.size) i + 2 else i + 1]
+                    cubicTo(
+                        p1.x + (p2.x - p0.x) / 6f, p1.y + (p2.y - p0.y) / 6f,
+                        p2.x - (p3.x - p1.x) / 6f, p2.y - (p3.y - p1.y) / 6f,
+                        p2.x, p2.y
+                    )
+                }
+                drawPath(seg, colors[i].copy(alpha = 0.22f), style = Stroke(width = 7f))
+                drawPath(seg, colors[i], style = Stroke(width = 3.5f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            }
+        }
+
+        // ---- selected point ----
+        selectedIndex?.let { sel ->
+            val v = values.getOrNull(sel) ?: return@let
+            val c = Offset(xFor(sel), yFor(v))
+            drawCircle(Cream, radius = 8f, center = c, style = Stroke(width = 2.5f))
+        }
 
         // ---- now dot ----
         val now = pts.last()

@@ -75,10 +75,16 @@ class ReminderReceiver : BroadcastReceiver() {
                     val alreadyLogged = runCatching {
                         entryPoint(context).weightRepository().hasLoggedOn(LocalDate.now())
                     }.getOrDefault(false)
-                    // Only on the weekdays the user picked (guards an alarm armed before they changed them).
-                    val pickedToday = LocalDate.now().dayOfWeek in
-                        entryPoint(context).settingsRepository().reminderStateFor(kind).days
-                    if (!alreadyLogged && pickedToday) {
+                    val settings = entryPoint(context).settingsRepository()
+                    val wifiOnly = settings.weighInWifiOnly.value
+                    // Only on the weekdays the user picked (guards an alarm armed before they changed them) —
+                    // unless "Only when I'm home" is on, which replaces the days (spec 20 §3).
+                    val pickedToday = wifiOnly || LocalDate.now().dayOfWeek in settings.reminderStateFor(kind).days
+                    // At home = on the saved Wi-Fi right now. Can't read the name (no permission, location off,
+                    // not on Wi-Fi) = not home: no reminder, never a guess.
+                    val home = !wifiOnly || (!alreadyLogged && pickedToday &&
+                        HomeWifi.sameNetwork(HomeWifi.currentSsid(context), settings.weighInWifiSsid.value))
+                    if (!alreadyLogged && pickedToday && home) {
                         postNotification(context, kind, Screen.WeighIn.route, CHANNEL_REMINDERS, "Reminders")
                     }
                 } finally {

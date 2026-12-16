@@ -26,6 +26,46 @@ class HealthConnectManager @Inject constructor(
     /** The permissions we need the user to grant in the Health Connect UI. */
     val permissions: Set<String> = setOf(HealthPermission.getReadPermission(StepsRecord::class))
 
+    /**
+     * Body composition (spec 20 §1, muscle = the watch's readings when there are some). Kept apart from [permissions]
+     * so steps stay "connected" for someone who never allows these.
+     */
+    val bodyPermissions: Set<String> = setOf(
+        HealthPermission.getReadPermission(androidx.health.connect.client.records.BodyFatRecord::class),
+        HealthPermission.getReadPermission(androidx.health.connect.client.records.LeanBodyMassRecord::class)
+    )
+
+    suspend fun hasBodyPermissions(): Boolean {
+        if (!isAvailable()) return false
+        return runCatching { client().permissionController.getGrantedPermissions().any { it in bodyPermissions } }.getOrDefault(false)
+    }
+
+    /**
+     * Lean mass per day between [from] and [to] (inclusive), last reading of each day: a lean-mass record when there is
+     * one, else weight × (1 − body fat) with that day's (or the nearest earlier) weigh-in from [weightOn].
+     */
+    suspend fun readLeanMass(from: LocalDate, to: LocalDate, weightOn: (LocalDate) -> Float?): Map<LocalDate, Float> {
+        if (!isAvailable()) return emptyMap()
+        val zone = ZoneId.systemDefault()
+        val range = TimeRangeFilter.between(from.atStartOfDay(zone).toInstant(), to.plusDays(1).atStartOfDay(zone).toInstant())
+        val out = sortedMapOf<LocalDate, Float>()
+        runCatching {
+            client().readRecords(ReadRecordsRequest(androidx.health.connect.client.records.BodyFatRecord::class, range)).records
+                .sortedBy { it.time }
+                .forEach { r ->
+                    val d = r.time.atZone(zone).toLocalDate()
+                    val kg = weightOn(d) ?: return@forEach
+                    out[d] = kg * (1f - r.percentage.value.toFloat() / 100f)
+                }
+        }
+        runCatching {
+            client().readRecords(ReadRecordsRequest(androidx.health.connect.client.records.LeanBodyMassRecord::class, range)).records
+                .sortedBy { it.time }
+                .forEach { r -> out[r.time.atZone(zone).toLocalDate()] = r.mass.inKilograms.toFloat() }
+        }
+        return out
+    }
+
     fun isAvailable(): Boolean =
         HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
 

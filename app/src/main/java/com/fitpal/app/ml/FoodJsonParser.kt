@@ -224,6 +224,65 @@ object FoodJsonParser {
      * reader as food recognition (calories reconciled to the macros, caffeine kept), so a planned
      * meal's numbers mean what a logged one's do. [fallbackMealType] fills a missing / unknown type.
      */
+    /**
+     * A menu read (spec 20 §4): `{"restaurant","dishes":[{name,section,description,price,kcal,protein,fat,carbs,fiber,
+     * printedKcal,isDrink}],"picks":[{dish,category,label,why,detail,tip,habitFit,kcal,protein,fat,carbs,fiber}]}`.
+     * Lenient: a dish without a name is dropped; calories missing (or not printed) are worked out from the macros the
+     * same way as food recognition; a pick naming no dish on the menu is dropped.
+     */
+    fun parseMenu(raw: String): com.fitpal.app.domain.model.MenuAnswer? {
+        val json = extractJsonObject(raw) ?: return null
+        fun num(o: JSONObject, k: String): Float = o.optDouble(k, 0.0).toFloat().takeIf { !it.isNaN() && it >= 0f } ?: 0f
+        fun kcalOf(o: JSONObject, printed: Boolean): Float {
+            val given = num(o, "kcal")
+            val p = num(o, "protein"); val f = num(o, "fat"); val c = num(o, "carbs"); val fi = num(o, "fiber").coerceAtMost(c)
+            val atwater = 4f * p + 9f * f + 4f * (c - fi) + 2f * fi
+            return when {
+                printed && given > 0f -> given
+                atwater > 0f -> atwater
+                else -> given
+            }
+        }
+        val dishes = json.optJSONArray("dishes")?.let { a ->
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.optJSONObject(i) ?: return@mapNotNull null
+                val name = o.optString("name").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val printed = o.optBoolean("printedKcal", false)
+                com.fitpal.app.domain.model.MenuDish(
+                    name = name, section = o.optString("section").trim(), description = o.optString("description").trim(),
+                    price = o.optString("price").trim(), kcal = kcalOf(o, printed), protein = num(o, "protein"), fat = num(o, "fat"),
+                    carbs = num(o, "carbs"), fiber = num(o, "fiber"), printedKcal = printed, isDrink = o.optBoolean("isDrink", false),
+                    grams = num(o, "grams").takeIf { it in 20f..2500f } ?: 350f
+                )
+            }
+        }.orEmpty().distinctBy { it.name.lowercase() }
+        val byName = dishes.associateBy { it.name.lowercase() }
+        val picks = json.optJSONArray("picks")?.let { a ->
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.optJSONObject(i) ?: return@mapNotNull null
+                val dish = byName[o.optString("dish").trim().lowercase()] ?: return@mapNotNull null
+                val has = num(o, "kcal") > 0f || num(o, "protein") + num(o, "fat") + num(o, "carbs") > 0f
+                com.fitpal.app.domain.model.MenuPick(
+                    dish = dish.name,
+                    category = com.fitpal.app.domain.model.MenuCategory.from(o.optString("category")),
+                    label = o.optString("label").trim().take(28).ifEmpty { "A good pick" },
+                    why = o.optString("why").trim().take(120),
+                    detail = o.optString("detail").trim().take(600),
+                    tip = o.optString("tip").trim().take(48),
+                    habitFit = o.optString("habitFit").trim().take(48),
+                    kcal = if (has) kcalOf(o, dish.printedKcal) else dish.kcal,
+                    protein = if (has) num(o, "protein") else dish.protein,
+                    fat = if (has) num(o, "fat") else dish.fat,
+                    carbs = if (has) num(o, "carbs") else dish.carbs,
+                    fiber = if (has) num(o, "fiber") else dish.fiber,
+                    grams = num(o, "grams").takeIf { it in 20f..2500f } ?: dish.grams
+                )
+            }
+        }.orEmpty()
+        if (dishes.isEmpty()) return null
+        return com.fitpal.app.domain.model.MenuAnswer(json.optString("restaurant").trim().take(60), dishes, picks)
+    }
+
     fun parsePlan(raw: String, fallbackMealType: String, dayOffset: Int = 0): ParsedPlan {
         val json = extractJsonObject(raw) ?: return ParsedPlan(emptyList(), emptyList())
         val known = com.fitpal.app.domain.model.MealTypes.ALL

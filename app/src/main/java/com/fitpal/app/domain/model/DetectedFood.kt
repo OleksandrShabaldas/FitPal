@@ -139,7 +139,10 @@ fun DetectedFood.withChoice(group: Int, option: Int): DetectedFood? {
     if (idx < 0) return null
     val swapped = ingredients.toMutableList().apply { this[idx] = pick.copy(grams = ingredients[idx].grams) }
     val picked = choices.toMutableList().apply { this[group] = g.copy(selected = option) }
-    return copy(ingredients = swapped, choices = picked, label = renamedForChoice(label, now.name, pick.name))
+    // A one-item food's "What is it" row (the 16 Dec review, #3) changes what the food IS, so it takes the
+    // option's name ("Pickled yellow peppers" → "Pickled tomatoes"); a dish only renames where the old option is named.
+    val name = if (ingredients.size == 1) pick.name else renamedForChoice(label, now.name, pick.name)
+    return copy(ingredients = swapped, choices = picked, label = name)
 }
 
 /**

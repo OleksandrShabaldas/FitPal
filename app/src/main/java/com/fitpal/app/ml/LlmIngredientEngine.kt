@@ -210,6 +210,25 @@ class LlmIngredientEngine(
         }
     }
 
+    /** One menu page on the phone (spec 20 §4, photos only): the page's dishes and picks as JSON. */
+    suspend fun readMenuPage(prompt: String, page: Bitmap): String {
+        ensureLoaded()
+        val engine = llm ?: throw IllegalStateException("Model not loaded")
+        return mutex.withLock {
+            withContext(Dispatchers.Default) {
+                val options = LlmInferenceSessionOptions.builder()
+                    .setTopK(40).setTemperature(0.2f)
+                    .setGraphOptions(GraphOptions.builder().setEnableVisionModality(true).build())
+                    .build()
+                LlmInferenceSession.createFromOptions(engine, options).use { session ->
+                    session.addQueryChunk(prompt)
+                    session.addImage(BitmapImageBuilder(page).build())
+                    session.generateResponse()
+                }
+            }
+        }
+    }
+
     /** The meal planner on the phone: one day's recipes as JSON (simpler than online's, and slower). */
     suspend fun generatePlan(prompt: String): String {
         ensureLoaded()

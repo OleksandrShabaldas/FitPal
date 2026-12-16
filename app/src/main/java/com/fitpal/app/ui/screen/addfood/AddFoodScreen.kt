@@ -176,7 +176,11 @@ fun AddFoodScreen(
                             }
                             return@forEach
                         }
-                        if (!labelShown) { SectionLabel("Add something new"); labelShown = true }
+                        if (!labelShown) {
+                            // "Your new habit" (spec 21): one quiet line, only when it's about the meal you'd log now.
+                            com.fitpal.app.ui.component.HabitMention(onlyForMeal = viewModel.mealTypeNow)
+                            SectionLabel("Add something new"); labelShown = true
+                        }
                         when {
                             row.size == 2 -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 row.forEach { tile(it, Modifier.weight(1f)) }

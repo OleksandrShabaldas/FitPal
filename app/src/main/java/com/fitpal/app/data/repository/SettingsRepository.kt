@@ -550,6 +550,51 @@ class SettingsRepository @Inject constructor(
         _caffeineQuickDrinks.value = clean
     }
 
+    // ---- "Your new habit" notifications (spec 21): both on by default, off-able; at most two a day. Backed up. ----
+    private val _habitMorningLine = MutableStateFlow(prefs.getBoolean(KEY_HABIT_MORNING, true))
+    val habitMorningLine: StateFlow<Boolean> = _habitMorningLine
+    fun setHabitMorningLine(on: Boolean) { prefs.edit().putBoolean(KEY_HABIT_MORNING, on).apply(); _habitMorningLine.value = on }
+    private val _habitBeforeMeal = MutableStateFlow(prefs.getBoolean(KEY_HABIT_BEFORE_MEAL, true))
+    val habitBeforeMeal: StateFlow<Boolean> = _habitBeforeMeal
+    fun setHabitBeforeMeal(on: Boolean) { prefs.edit().putBoolean(KEY_HABIT_BEFORE_MEAL, on).apply(); _habitBeforeMeal.value = on }
+
+    /** Count one habit notification for [date]; false when [cap] were already sent that day. */
+    @Synchronized
+    fun claimHabitNotification(date: String, cap: Int): Boolean {
+        val stored = prefs.getString(KEY_HABIT_NOTIF_DAY, null)
+        val count = if (stored?.substringBefore('|') == date) stored.substringAfter('|').toIntOrNull() ?: 0 else 0
+        if (count >= cap) return false
+        prefs.edit().putString(KEY_HABIT_NOTIF_DAY, "$date|${count + 1}").apply()
+        return true
+    }
+
+    // ---- Weight page: "What's behind it" (spec 20 §1). Open/closed is backed up; the body-composition prompt's × isn't. ----
+    private val _weightBreakdownOpen = MutableStateFlow(prefs.getBoolean(KEY_WEIGHT_BREAKDOWN_OPEN, false))
+    val weightBreakdownOpen: StateFlow<Boolean> = _weightBreakdownOpen
+    fun setWeightBreakdownOpen(open: Boolean) {
+        prefs.edit().putBoolean(KEY_WEIGHT_BREAKDOWN_OPEN, open).apply()
+        _weightBreakdownOpen.value = open
+    }
+    private val _bodyCompPromptHidden = MutableStateFlow(prefs.getBoolean(KEY_BODY_COMP_PROMPT_HIDDEN, false))
+    val bodyCompPromptHidden: StateFlow<Boolean> = _bodyCompPromptHidden
+    fun hideBodyCompPrompt() {
+        prefs.edit().putBoolean(KEY_BODY_COMP_PROMPT_HIDDEN, true).apply()
+        _bodyCompPromptHidden.value = true
+    }
+
+    // ---- Weigh-in only on home Wi-Fi (spec 20 §3). Device-specific, like the reminders: not in the backup. ----
+    private val _weighInWifiOnly = MutableStateFlow(prefs.getBoolean(KEY_WEIGH_IN_WIFI_ONLY, false))
+    /** On: the weigh-in reminder fires every day at its time, but only while on [weighInWifiSsid]; the days are ignored. */
+    val weighInWifiOnly: StateFlow<Boolean> = _weighInWifiOnly
+    private val _weighInWifiSsid = MutableStateFlow(prefs.getString(KEY_WEIGH_IN_WIFI_SSID, null))
+    val weighInWifiSsid: StateFlow<String?> = _weighInWifiSsid
+
+    fun setWeighInWifi(on: Boolean, ssid: String? = _weighInWifiSsid.value) {
+        prefs.edit().putBoolean(KEY_WEIGH_IN_WIFI_ONLY, on).putString(KEY_WEIGH_IN_WIFI_SSID, ssid).apply()
+        _weighInWifiOnly.value = on
+        _weighInWifiSsid.value = ssid
+    }
+
     private val _caffeinePlannerOpen = MutableStateFlow(prefs.getBoolean(KEY_CAFFEINE_PLANNER_OPEN, true))
     /**
      * The Caffeine page's "Planning another one?" (2.17, the 4 Nov review #1): open until you fold it,
@@ -1354,6 +1399,13 @@ class SettingsRepository @Inject constructor(
         private const val KEY_CAFFEINE_DRINKS = "caffeine_drinks"
         private const val KEY_CAFFEINE_QUICK = "caffeine_quick_drinks"
         private const val KEY_CAFFEINE_PLANNER_OPEN = "caffeine_planner_open"
+        private const val KEY_WEIGH_IN_WIFI_ONLY = "weigh_in_wifi_only"
+        private const val KEY_WEIGHT_BREAKDOWN_OPEN = "weight_breakdown_open"
+        private const val KEY_HABIT_MORNING = "habit_morning_line"
+        private const val KEY_HABIT_BEFORE_MEAL = "habit_before_meal"
+        private const val KEY_HABIT_NOTIF_DAY = "habit_notif_day"
+        private const val KEY_BODY_COMP_PROMPT_HIDDEN = "body_comp_prompt_hidden"
+        private const val KEY_WEIGH_IN_WIFI_SSID = "weigh_in_wifi_ssid"
         private const val KEY_MAINTENANCE_WITH_ACTIVITY = "maintenance_with_activity"
         // "hero_drawer_open" (the drawer's open/closed state) is no longer read — the strip replaced it.
         private const val KEY_HOME_STRIP_BIGGER = "home_strip_bigger"

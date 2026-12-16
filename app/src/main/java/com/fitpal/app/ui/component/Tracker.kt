@@ -377,14 +377,15 @@ fun WeekBars(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TrackerSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun TrackerSheet(title: String?, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val body: @Composable ColumnScope.() -> Unit = {
         Column(
             Modifier.fillMaxWidth().imePadding().padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, color = Cream)
+            // No title (the habit sheet draws its own eyebrow) = no empty row.
+            if (!title.isNullOrBlank()) Text(title, style = MaterialTheme.typography.headlineSmall, color = Cream)
             content()
         }
     }

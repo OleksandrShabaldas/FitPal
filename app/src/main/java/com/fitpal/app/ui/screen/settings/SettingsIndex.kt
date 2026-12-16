@@ -127,7 +127,8 @@ val SETTINGS_SEARCH_INDEX = listOf(
     // Reminders
     SettingsSearchEntry("Daily reminder", "reminders", "reminder_daily", "log your day nudge notification"),
     SettingsSearchEntry("Meal reminders", "reminders", "reminder_meals", "breakfast lunch dinner notification nudge"),
-    SettingsSearchEntry("Weigh-in reminder", "reminders", "reminder_meals", "weight weigh in scale days weekdays monday notification"),
+    SettingsSearchEntry("Your new habit notifications", "reminders", "habit", "habit morning line before the meal nudge coach practise practice notification"),
+    SettingsSearchEntry("Weigh-in reminder", "reminders", "reminder_meals", "weight weigh in scale days weekdays monday notification wifi wi-fi home network only at home"),
     SettingsSearchEntry("AI overview reminders", "reminders", "reminder_overviews", "daily overview weekly overview coach review sunday notification"),
     SettingsSearchEntry("Background reliability", "reminders", "reliability", "alarms exact alarm battery optimisation optimization doze reminders not firing stopped"),
     // Activity & devices

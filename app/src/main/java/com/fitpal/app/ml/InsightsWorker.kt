@@ -152,6 +152,11 @@ class InsightsWorker(
             runCatching {
                 com.fitpal.app.domain.CoachTopics.shortBlock(entry.reviewGenerator().coachTopics("daily", meal.date, meal.date, null))
             }.getOrDefault("").takeIf { it.isNotBlank() }?.let { appendLine(it) }
+            // "Your new habit" (spec 21, features follow it): the note may mention it when this meal is the habit's meal.
+            runCatching { entry.habitRepository().promptBlock() }.getOrNull()?.let {
+                appendLine(it)
+                appendLine("- Mention the habit only if this meal is the one it's about, as encouragement or one practical nudge.")
+            }
         }.trimEnd()
         val prompt = FoodPrompts.mealCoachingTip(
             mealFoods, facts + "\n" + whenEaten(meal.timestamp, settings) + (if (about.isEmpty()) "" else "\n$about"), goal

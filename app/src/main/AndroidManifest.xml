@@ -10,8 +10,17 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Check connectivity so the AI router skips the online model when there's no internet -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The weigh-in's "Only when I'm home" (spec 20 §3): Android only shares the Wi-Fi name with location permission. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- "Your new habit": the optional lock-screen picture, set only after the person confirms (spec 21). -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- Read steps from Health Connect (which Samsung Health feeds) — on-device only -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
+    <uses-permission android:name="android.permission.health.READ_LEAN_BODY_MASS" />
     <!-- Keep meal analysis running in the background + show its progress notification -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -1152,6 +1161,17 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_caffeine_info" />
         </receiver>
+        <receiver
+            android:name=".widget.HabitWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_label_habit">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_habit_info" />
+        </receiver>
 
         <!-- Widget work without opening the app: the water "+", the widget clock, gallery pins. -->
         <receiver
@@ -1181,6 +1201,29 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- The snack pause (spec 21): opened by the app icon's shortcut, the quick-settings tile and the watch -->
+        <activity
+            android:name=".snack.SnackPauseActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.FitPal" />
+        <service
+            android:name=".snack.SnackPauseTile"
+            android:exported="true"
+            android:icon="@drawable/ic_snack_pause"
+            android:label="Snack pause"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- "Your new habit": the morning line and the before-the-meal nudge (only our own PendingIntent fires it) -->
+        <receiver
+            android:name=".reminder.HabitAlarmReceiver"
+            android:exported="false" />
 
         <!-- A recipe's cook-mode timer is done (only our own PendingIntent fires it) -->
         <receiver

@@ -36,7 +36,10 @@ data class StatsSnapshot(
     val fastEatStartMin: Int = 12 * 60,
     val fastEatEndMin: Int = 20 * 60,
     /** When the phone built this snapshot (epoch millis) — lets the watch show staleness. */
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    /** "Your new habit" (spec 21): its short form ("half first") and full words; empty = none. */
+    val habitShort: String = "",
+    val habitText: String = ""
 ) {
     /** Total calories burned today (exercise + steps). */
     val totalBurned: Int get() = exerciseBurned + stepCalories
@@ -66,6 +69,8 @@ data class StatsSnapshot(
         putInt(K_FAST_START, fastEatStartMin)
         putInt(K_FAST_END, fastEatEndMin)
         putLong(K_UPDATED_AT, updatedAt)
+        putString(K_HABIT_SHORT, habitShort)
+        putString(K_HABIT_TEXT, habitText)
     }
 
     companion object {
@@ -90,6 +95,8 @@ data class StatsSnapshot(
         private const val K_FAST_START = "fast_start"
         private const val K_FAST_END = "fast_end"
         private const val K_UPDATED_AT = "updated_at"
+        private const val K_HABIT_SHORT = "habit_short"
+        private const val K_HABIT_TEXT = "habit_text"
 
         fun fromDataMap(map: DataMap): StatsSnapshot = StatsSnapshot(
             dateIso = map.getString(K_DATE, ""),
@@ -113,7 +120,9 @@ data class StatsSnapshot(
             fastingEnabled = map.getBoolean(K_FASTING_ON, false),
             fastEatStartMin = map.getInt(K_FAST_START, 12 * 60),
             fastEatEndMin = map.getInt(K_FAST_END, 20 * 60),
-            updatedAt = map.getLong(K_UPDATED_AT, 0L)
+            updatedAt = map.getLong(K_UPDATED_AT, 0L),
+            habitShort = map.getString(K_HABIT_SHORT, ""),
+            habitText = map.getString(K_HABIT_TEXT, "")
         )
     }
 }

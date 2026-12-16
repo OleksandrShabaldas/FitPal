@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -140,13 +141,41 @@ fun CaffeineScreen(
     }
     var whatIf by remember { mutableStateOf<CaffeineDose?>(null) }
     var selectedDose by remember { mutableStateOf<CaffeineDose?>(null) }
+    // "Log it" (spec 20 §2): the fasting check, an Undo snackbar, a fresh planner after each log, and the drink's
+    // editor when it has no calories yet.
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val fastingGuard = com.fitpal.app.ui.component.rememberFastingGuard()
+    var plannerRound by remember { mutableIntStateOf(0) }
+    var editDrink by remember { mutableStateOf<com.fitpal.app.domain.CaffeinePreset?>(null) }
+    fun logDrink(drink: com.fitpal.app.domain.CaffeinePreset, atMinute: Int?) {
+        val ready = if (drink.kcal == null && com.fitpal.app.domain.Drinks.isZeroCalorie(drink.label)) drink.copy(kcal = 0f) else drink
+        if (!ready.canLog) { editDrink = drink; return }
+        val time = atMinute?.let { java.time.LocalTime.of(it / 60, it % 60) }
+        fastingGuard.attempt(
+            eatenAt = time,
+            intake = com.fitpal.app.domain.model.FastingIntake.of(listOf((ready.ml != null) to (ready.kcal ?: 0f)))
+        ) { decision ->
+            scope.launch {
+                val id = viewModel.logDrink(ready, atMinute, decision)
+                plannerRound++
+                whatIf = null
+                val at = com.fitpal.app.domain.WaterPace.clockLabel(atMinute ?: java.time.LocalTime.now().let { it.hour * 60 + it.minute })
+                snackbar.currentSnackbarData?.dismiss()
+                if (snackbar.showSnackbar("${ready.label} logged · $at", "Undo", duration = androidx.compose.material3.SnackbarDuration.Short) ==
+                    androidx.compose.material3.SnackbarResult.ActionPerformed
+                ) viewModel.undoLog(id)
+            }
+        }
+    }
 
     TrackerScaffold(
         title = "Caffeine",
         onBack = onBack,
         infoTitle = "How caffeine works",
         infoText = infoText(settings.halfLifeHours),
-        onOpenSettings = onOpenSettings
+        onOpenSettings = onOpenSettings,
+        snackbarHost = snackbar
     ) {
         val d = day
         if (d == null) {
@@ -265,12 +294,23 @@ fun CaffeineScreen(
 
         // ---- Planning another one? (today only; open until you fold it, and remembered) ----
         if (isToday) {
-            Planner(
-                view = view, nowMillis = now, bedMinute = bedMin, drinks = drinks, starred = starred,
-                open = plannerOpen, onOpenChange = viewModel::setPlannerOpen,
-                onToggleStar = viewModel::toggleQuickDrink, onChange = { whatIf = it }
-            )
+            androidx.compose.runtime.key(plannerRound) {
+                Planner(
+                    view = view, nowMillis = now, bedMinute = bedMin, drinks = drinks, starred = starred,
+                    open = plannerOpen, onOpenChange = viewModel::setPlannerOpen,
+                    onToggleStar = viewModel::toggleQuickDrink, onChange = { whatIf = it },
+                    onLog = ::logDrink
+                )
+            }
         }
+    }
+    editDrink?.let { d ->
+        com.fitpal.app.ui.screen.settings.DrinkSheet(
+            initial = d,
+            title = "Add ${d.label}'s size and calories",
+            onSave = { saved -> viewModel.saveDrink(d.label, saved); editDrink = null },
+            onDismiss = { editDrink = null }
+        )
     }
 }
 
@@ -465,7 +505,8 @@ private fun Planner(
     open: Boolean,
     onOpenChange: (Boolean) -> Unit,
     onToggleStar: (String) -> Boolean,
-    onChange: (CaffeineDose?) -> Unit
+    onChange: (CaffeineDose?) -> Unit,
+    onLog: (com.fitpal.app.domain.CaffeinePreset, Int?) -> Unit
 ) {
     val timePicker = com.fitpal.app.ui.component.kit.rememberTimePicker()
     var label by remember { mutableStateOf<String?>(null) }
@@ -528,6 +569,19 @@ private fun Planner(
                         Caffeine.planSentence(view.doses, dose, what, nowMillis, bedMinute, view.settings.halfLifeHours),
                         style = MaterialTheme.typography.bodyLarge, color = Cream
                     )
+                    // Log it (spec 20 §2): the picked drink as saved in Your drinks, at the planner's time.
+                    val preset = drinks.firstOrNull { it.label.equals(label, ignoreCase = true) }?.copy(mg = mg)
+                        ?: com.fitpal.app.domain.CaffeinePreset(label ?: "Drink", "", mg)
+                    val logReady = preset.canLog || com.fitpal.app.domain.Drinks.isZeroCalorie(preset.label)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        com.fitpal.app.ui.component.GoldPill("Log it", onClick = { onLog(preset, atMinute) })
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            if (logReady) preset.logLine() else "Add its size and calories to log it",
+                            style = MaterialTheme.typography.bodySmall, color = CreamMuted,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                        )
+                    }
                 } else {
                     Text("Pick a drink to see the answer.", style = MaterialTheme.typography.bodySmall, color = CreamFaint)
                 }

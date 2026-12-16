@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,8 +85,23 @@ fun CollectionScreen(
     onOpenFood: (Long) -> Unit = {},
     onSwipeToAnalytics: () -> Unit = {},
     onSwipeToSettings: () -> Unit = {},
+    /**
+     * Quick log (opened from Add food → Collection, the user's request on 16 Dec): the same screen, with a back arrow, a
+     * small day chip, a + on each food that logs it (fasting check) and goes Home, a hold on a food for the editing menu,
+     * and a tap on a saved workout logs it. Off = the Collection tab as it always was.
+     */
+    logMode: Boolean = false,
+    onBack: () -> Unit = {},
+    onLogged: () -> Unit = {},
     viewModel: CollectionViewModel = hiltViewModel()
 ) {
+    // Logging (day, meal type from Home's "+", one-tap log) lives in the gallery view model — only made in quick log.
+    val logVm: com.fitpal.app.ui.screen.gallery.GalleryViewModel? = if (logMode) hiltViewModel() else null
+    val logDate = logVm?.logDate?.collectAsStateWithLifecycle()?.value ?: java.time.LocalDate.now()
+    val logged = logVm?.logged?.collectAsStateWithLifecycle()?.value ?: false
+    LaunchedEffect(logged) { if (logged) onLogged() }
+    val fastingGuard = com.fitpal.app.ui.component.rememberFastingGuard()
+    var pickingDay by remember { mutableStateOf(false) }
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val topCategories by viewModel.topCategories.collectAsStateWithLifecycle()
@@ -124,12 +141,20 @@ fun CollectionScreen(
 
     GradientBackdrop(theme = BackdropTheme.GARDEN) {
         Column(
-            modifier = Modifier.fillMaxSize().swipeNavigation(
-                onSwipeLeft = onSwipeToSettings,
-                onSwipeRight = onSwipeToAnalytics
+            modifier = Modifier.fillMaxSize().then(
+                if (logMode) Modifier else Modifier.swipeNavigation(onSwipeLeft = onSwipeToSettings, onSwipeRight = onSwipeToAnalytics)
             )
         ) {
-            GlassTopBar(title = "My collection")
+            if (logMode) {
+                GlassTopBar(title = "My collection", onBack = onBack, actions = {
+                    // The day this logs to: a quiet chip (the user's pick), tap for another day.
+                    com.fitpal.app.ui.component.SetupPill(
+                        com.fitpal.app.ui.component.logDateLabel(logDate) + " ▾", selected = false
+                    ) { pickingDay = true }
+                })
+            } else {
+                GlassTopBar(title = "My collection")
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -177,7 +202,22 @@ fun CollectionScreen(
                     )
 
                     // One place to build a food card, reused by every list path below.
-                    val foodCard: @Composable (GalleryFoodEntity) -> Unit = { food ->
+                    val foodCard: @Composable (GalleryFoodEntity) -> Unit = if (logMode) { food ->
+                        QuickLogFoodCard(
+                            food = food,
+                            onOpen = { onOpenFood(food.id) },
+                            onLog = {
+                                fastingGuard.attempt(
+                                    isForToday = logDate == java.time.LocalDate.now(),
+                                    intake = com.fitpal.app.domain.model.FastingIntake.of(listOf(food.isDrink to food.totalCalories))
+                                ) { d -> logVm?.quickLog(food.id, d) }
+                            },
+                            onDelete = { viewModel.deleteFood(food) },
+                            onEdit = { editingFood = food; nameText = food.name; notesText = food.notes },
+                            onAddThumbnail = { thumbnailFoodId = food.id; imagePicker.launch("image/*") },
+                            onAssign = { assigningFood = food }
+                        )
+                    } else { food ->
                         CollectionFoodCard(
                             food = food,
                             onOpen = { onOpenFood(food.id) },
@@ -226,7 +266,7 @@ fun CollectionScreen(
                             items(savedWorkouts, key = { it.id }) { workout ->
                                 SavedWorkoutCard(
                                     workout = workout,
-                                    onLog = { viewModel.quickLogWorkout(workout) },
+                                    onLog = { viewModel.quickLogWorkout(workout); if (logMode) onLogged() },
                                     onDelete = { viewModel.deleteWorkout(workout) }
                                 )
                             }
@@ -235,6 +275,16 @@ fun CollectionScreen(
                 }
             }
         }
+    }
+
+    if (pickingDay && logVm != null) {
+        com.fitpal.app.ui.component.DatePickerDialog(
+            initialDate = logDate,
+            title = "Log to which day?",
+            confirmLabel = "Log here",
+            onConfirm = { date -> pickingDay = false; logVm.setLogDate(date) },
+            onDismiss = { pickingDay = false }
+        )
     }
 
     if (editingFood != null) {
@@ -378,6 +428,76 @@ private fun CollectionFoodCard(
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", modifier = Modifier.size(18.dp), tint = CreamMuted)
+            }
+        }
+    }
+}
+
+/**
+ * A food in quick log: the same look as the Collection tab's card, but only a gold + on the right (logs it). Tap opens
+ * the food to adjust the portion; hold opens the editing menu (file, photo, rename & notes, delete).
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun QuickLogFoodCard(
+    food: GalleryFoodEntity,
+    onOpen: () -> Unit,
+    onLog: () -> Unit,
+    onDelete: () -> Unit,
+    onEdit: () -> Unit,
+    onAddThumbnail: () -> Unit,
+    onAssign: () -> Unit
+) {
+    var menu by remember { mutableStateOf(false) }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Box(
+        modifier = Modifier.fillMaxWidth().glass().combinedClickable(
+            onClick = onOpen,
+            onLongClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); menu = true },
+            onLongClickLabel = "Edit ${food.name}"
+        )
+    ) {
+        Row(modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            val thumb = when {
+                food.thumbnailPath.isNotEmpty() && File(food.thumbnailPath).exists() -> food.thumbnailPath
+                food.photoPath != null -> food.photoPath
+                else -> null
+            }
+            if (thumb != null) {
+                Image(
+                    painter = rememberAsyncImagePainter(thumb),
+                    contentDescription = food.name,
+                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)),
+                    contentScale = ContentScale.Crop
+                )
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(food.name, style = MaterialTheme.typography.titleSmall, color = Cream, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${food.totalCalories.toInt()} kcal • ${food.defaultPortionGrams.toInt()} ${if (food.isDrink) "ml" else "g"}",
+                    style = MaterialTheme.typography.bodySmall, color = CreamMuted
+                )
+                if (food.notes.isNotEmpty()) {
+                    Text(food.notes, style = MaterialTheme.typography.bodySmall, color = GoldLight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            IconButton(onClick = onLog) {
+                Icon(androidx.compose.material.icons.Icons.Default.Add, contentDescription = "Log ${food.name}", tint = GoldLight)
+            }
+        }
+        androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            listOf(
+                Triple("File in a category", Icons.Default.Label, onAssign),
+                Triple("Add photo", Icons.Default.AddAPhoto, onAddThumbnail),
+                Triple("Rename & notes", Icons.Default.Edit, onEdit),
+                Triple("Delete", Icons.Default.DeleteOutline, onDelete)
+            ).forEach { (label, icon, action) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(label) },
+                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    onClick = { menu = false; action() }
+                )
             }
         }
     }

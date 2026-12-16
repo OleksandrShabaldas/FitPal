@@ -362,7 +362,7 @@ class AnalysisViewModel @Inject constructor(
                             _uiState.update {
                                 it.copy(
                                     isAnalyzing = false, readyToAnalyze = false,
-                                    detectedFoods = s.foods, dishCandidates = s.dishCandidates, selectedDishIndex = 0
+                                    detectedFoods = s.foods, dishCandidates = withOwnGuessFirst(s.foods, s.dishCandidates), selectedDishIndex = 0
                                 )
                             }
                         }
@@ -657,6 +657,18 @@ class AnalysisViewModel @Inject constructor(
     /** The ⋯ menu's "Save all to collection": every dish not saved yet. */
     fun saveAllToGallery() {
         _uiState.value.detectedFoods.indices.forEach { if (it !in _uiState.value.savedFoodIndices) saveToGallery(it) }
+    }
+
+    /**
+     * The candidates with the dish as the AI first named it in slot 0 (the 16 Dec review, #4): the "Dish" row
+     * shows them all with the current one picked, so the first guess must be one of them to go back to.
+     */
+    private fun withOwnGuessFirst(foods: List<DetectedFood>, candidates: List<DetectedFood>): List<DetectedFood> {
+        if (candidates.isEmpty()) return candidates
+        val own = foods.firstOrNull { !it.isDrink } ?: return candidates
+        val rest = candidates.filterNot { it.label.trim().equals(own.label.trim(), ignoreCase = true) }
+        val same = candidates.firstOrNull { it.label.trim().equals(own.label.trim(), ignoreCase = true) }
+        return listOf(same ?: own) + rest
     }
 
     fun selectDish(index: Int) {

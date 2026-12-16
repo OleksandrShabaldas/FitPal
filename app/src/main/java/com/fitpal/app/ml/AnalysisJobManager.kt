@@ -146,6 +146,20 @@ class AnalysisJobManager @Inject constructor(
         return job
     }
 
+    /**
+     * A finished text job with no model run (spec 20 §4, "I'll have this" from the menu answer): the Describe screen
+     * adopts it and opens straight on the results, so the usual review — amount, Not sure about, Edit with AI, Log —
+     * works on the coach's pick.
+     */
+    fun prepareDoneTextJob(description: String, foods: List<DetectedFood>, mealType: String, source: AiSource?): AnalysisJob {
+        val job = AnalysisJob(
+            id = UUID.randomUUID().toString(), kind = JobKind.TEXT, mealType = mealType, targetDate = null,
+            description = description, status = JobStatus.Done(foods, emptyList(), null, source)
+        )
+        _state.value = job
+        return job
+    }
+
     // ---- Called by the service as it works ----
 
     fun setProgress(message: String, source: AiSource? = null) =

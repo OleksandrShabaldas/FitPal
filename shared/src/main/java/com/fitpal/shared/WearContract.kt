@@ -25,6 +25,9 @@ object WearContract {
     /** Ask the phone to compute + push a fresh [PATH_STATS] snapshot. No payload. */
     const val PATH_REQUEST_STATS = "/fitpal/request_stats"
 
+    /** Watch → phone: a snack pause's outcome (spec 21). Payload "hunger|hadIt" — hunger 0 = not given, hadIt 1/0. */
+    const val PATH_SNACK_PAUSE = "/fitpal/snack_pause"
+
     /**
      * Report the watch's own step count for a day, read from Wear OS Health Services on the watch
      * (so it works even when Samsung Health never writes watch steps into Health Connect).

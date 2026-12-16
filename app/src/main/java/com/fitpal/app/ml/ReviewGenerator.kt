@@ -52,7 +52,8 @@ class ReviewGenerator @Inject constructor(
     private val coachMemory: com.fitpal.app.data.repository.CoachMemoryRepository,
     private val nutritionAnalytics: NutritionAnalytics,
     private val pipeline: FoodAnalysisPipeline,
-    private val modelManager: ModelManager
+    private val modelManager: ModelManager,
+    private val habits: com.fitpal.app.data.repository.HabitRepository
 ) {
     private val isoFormat = DateTimeFormatter.ISO_LOCAL_DATE
 
@@ -114,7 +115,23 @@ class ReviewGenerator @Inject constructor(
                     (it.status ?: com.fitpal.app.domain.model.WorkStatus.TRYING) == com.fitpal.app.domain.model.WorkStatus.TRYING
             }
             val askMemory = pending.isNotEmpty() || oldNotes.isNotEmpty() || !isDaily || trying
-            val extraContext = buildExtraContext(period, key, from, to, isDaily, reviewLabel, rows, targets, meals, memory, pending, oldNotes, askMemory)
+            val baseContext = buildExtraContext(period, key, from, to, isDaily, reviewLabel, rows, targets, meals, memory, pending, oldNotes, askMemory)
+            // "Your new habit" (spec 21): the active one as a fact (the overview opens with how it went), the graduation
+            // question when it's time, or — none running — the coach may propose one in this same reply (HABIT: line).
+            val activeHabit = runCatching { habits.activeNow() }.getOrNull()
+            val askGraduation = activeHabit != null && activeHabit.graduationAskedFor == null && runCatching {
+                com.fitpal.app.domain.HabitProgress.readyToGraduate(
+                    habits.dayNumber(activeHabit), habits.progress(activeHabit),
+                    com.fitpal.app.domain.model.HabitMeasure.decode(activeHabit.measure)
+                )
+            }.getOrDefault(false)
+            val working = memory.any {
+                it.section == com.fitpal.app.domain.model.MemorySection.WORKING &&
+                    (it.status ?: com.fitpal.app.domain.model.WorkStatus.TRYING) in
+                    setOf(com.fitpal.app.domain.model.WorkStatus.TRYING, com.fitpal.app.domain.model.WorkStatus.NOT_HELPING)
+            }
+            val askHabit = activeHabit == null && working && runCatching { habits.canPropose() }.getOrDefault(false)
+            val extraContext = baseContext + habitContext(activeHabit, askGraduation, askHabit)
 
             val (rawReview, source) = pipeline.generateNutritionReviewWithSource(
                 period, rows, totalDays, profile, targets, weights, foodLog, extraContext
@@ -122,7 +139,11 @@ class ReviewGenerator @Inject constructor(
 
             // The private "MEMORY:" line (and an older model's "HABITS:" line) never reach the user.
             val (withoutMemory, memoryRaw) = com.fitpal.app.domain.model.CoachMemoryParser.split(rawReview)
-            val review = splitHabits(withoutMemory).first
+            // …nor the "HABIT:" proposal (spec 21), saved as a PROPOSED habit for the overview's card.
+            val (withoutHabit, habitRaw) = com.fitpal.app.domain.model.HabitParser.split(withoutMemory)
+            if (askHabit) com.fitpal.app.domain.model.HabitParser.parse(habitRaw)?.let { p -> runCatching { habits.saveProposal(p, source) } }
+            if (askGraduation && activeHabit != null) runCatching { habits.markGraduationAsked(activeHabit, key) }
+            val review = splitHabits(withoutHabit).first
             if (askMemory) {
                 com.fitpal.app.domain.model.CoachMemoryParser.parse(memoryRaw, memory, to)?.let { diff ->
                     runCatching { coachMemory.apply(diff, startedAt) }
@@ -301,6 +322,46 @@ class ReviewGenerator @Inject constructor(
                 append(memoryInstruction(isDaily))
             }
         }.trim()
+    }
+
+    /**
+     * "Your new habit" in the overview prompt (spec 21; shared by both engines, since the extra context is). The rules
+     * for a proposal are the user's: a concrete when-then, a cue that fits their life (don't assume a kitchen — if you
+     * don't know where they eat, use no cue and find out with the QUESTION), a phone cue only rarely, never one that's
+     * built or recently stopped.
+     */
+    private suspend fun habitContext(active: com.fitpal.app.data.local.entity.HabitEntity?, askGraduation: Boolean, askHabit: Boolean): String = buildString {
+        if (active != null) {
+            runCatching { habits.promptBlock() }.getOrNull()?.let { appendLine(); appendLine(it) }
+            appendLine("- Open the overview with ONE short line on how their new habit went this period, from the 'So far' fact.")
+            if (askGraduation) {
+                appendLine(
+                    "- They've kept it up for weeks. This overview's question MUST be: QUESTION (check): Does \"${active.short}\" " +
+                        "happen on its own now? and ANSWERS: Yes, it's automatic | Not yet | It's not working"
+                )
+            }
+        }
+        if (askHabit) {
+            val ended = runCatching { habits.recentlyEnded() }.getOrDefault(emptyList())
+            appendLine()
+            appendLine(
+                "NEW HABIT: they have no habit to practise right now. From WHAT WE'RE WORKING ON, turn the most useful line into " +
+                    "ONE small if-then habit they can do in the moment (a concrete trigger: \"When I serve dinner, I…\"). On its own " +
+                    "line, just BEFORE the MEMORY line (or last if there is none), write exactly HABIT: followed by one line of JSON: " +
+                    "{\"text\":\"<the when-then, max 140 chars, in plain words>\",\"short\":\"<2-4 words, e.g. half first>\"," +
+                    "\"reason\":\"<why it matters to THEM, max 60 chars>\",\"reasons\":[\"<another possible reason>\",\"<another>\"]," +
+                    "\"cue\":\"<one way to make it hard to forget that FITS THEIR LIFE, max 100 chars>\",\"cueKind\":\"physical|phone|none\"," +
+                    "\"why\":\"<why you suggest it: the evidence, max 200 chars>\",\"tips\":[\"<short tip>\",\"<short tip>\"]," +
+                    "\"meal\":\"breakfast|lunch|dinner|snack|any\",\"measure\":\"<one of: MEAL_UNDER_KCAL:<meal>:<kcal> | " +
+                    "NO_EATING_AFTER:<HH>:<MM> | SNACKS_AT_MOST:<n> | FIBRE_AT_LEAST:<g> | PROTEIN_AT_LEAST:<g> | WATER_BEFORE:<meal> | " +
+                    "LIMIT_UNDER:<dessert|fried|drink> | NONE>\"}. The cue: a physical one they can really do where they live and eat " +
+                    "(use WHAT YOU KNOW about their home, e.g. a dorm or shared kitchen means their own fridge or room, not the " +
+                    "kitchen); if you don't know where they eat, use \"none\" and make finding out your QUESTION. A phone cue (a " +
+                    "lock-screen picture) only rarely, when nothing physical fits. Pick the measure FitPal can read from their logs; " +
+                    "NONE when it can't be seen in food logs. Don't mention the habit in the overview text itself; FitPal shows it."
+            )
+            if (ended.isNotEmpty()) appendLine("Never propose these again: " + ended.joinToString("; ") { "\"${it.text}\"" })
+        }
     }
 
     /**

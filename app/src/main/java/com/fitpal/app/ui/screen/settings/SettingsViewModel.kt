@@ -73,6 +73,17 @@ class SettingsViewModel @Inject constructor(
     fun addCaffeineDrink(drink: com.fitpal.app.domain.CaffeinePreset) =
         settingsRepository.setCaffeineDrinks(caffeineDrinks.value.filterNot { it.label.equals(drink.label, ignoreCase = true) } + drink)
 
+    /** Saves an edited drink in place of [oldLabel]; a rename carries its star along. */
+    fun replaceCaffeineDrink(oldLabel: String, drink: com.fitpal.app.domain.CaffeinePreset) {
+        val rest = caffeineDrinks.value.filterNot { it.label.equals(oldLabel, ignoreCase = true) || it.label.equals(drink.label, ignoreCase = true) }
+        settingsRepository.setCaffeineDrinks(rest + drink)
+        if (!oldLabel.equals(drink.label, ignoreCase = true)) {
+            settingsRepository.setCaffeineQuickDrinks(
+                settingsRepository.caffeineQuickDrinks.value.map { if (it.equals(oldLabel, ignoreCase = true)) drink.label else it }
+            )
+        }
+    }
+
     /** Removes a drink (never the last one) and its star. */
     fun removeCaffeineDrink(label: String) {
         val rest = caffeineDrinks.value.filterNot { it.label.equals(label, ignoreCase = true) }
@@ -109,6 +120,21 @@ class SettingsViewModel @Inject constructor(
     val reminders: StateFlow<Map<String, com.fitpal.app.domain.model.ReminderState>> = settingsRepository.reminders
     fun setReminder(kind: com.fitpal.app.domain.model.ReminderKind, enabled: Boolean, minutes: Int) =
         reminderManager.setReminder(kind, enabled, minutes)
+
+    // ---- "Your new habit" notifications (spec 21) ----
+    val habitMorningLine: StateFlow<Boolean> = settingsRepository.habitMorningLine
+    val habitBeforeMeal: StateFlow<Boolean> = settingsRepository.habitBeforeMeal
+    fun setHabitMorningLine(on: Boolean) { settingsRepository.setHabitMorningLine(on); reminderManager.reschedule() }
+    fun setHabitBeforeMeal(on: Boolean) { settingsRepository.setHabitBeforeMeal(on); reminderManager.reschedule() }
+
+    // ---- Weigh-in only on home Wi-Fi (spec 20 §3) ----
+    val weighInWifiOnly: StateFlow<Boolean> = settingsRepository.weighInWifiOnly
+    val weighInWifiSsid: StateFlow<String?> = settingsRepository.weighInWifiSsid
+
+    fun setWeighInWifi(on: Boolean, ssid: String? = settingsRepository.weighInWifiSsid.value) {
+        settingsRepository.setWeighInWifi(on, ssid)
+        reminderManager.reschedule()
+    }
 
     fun setReminderDays(kind: com.fitpal.app.domain.model.ReminderKind, days: Set<java.time.DayOfWeek>) =
         reminderManager.setReminderDays(kind, days)

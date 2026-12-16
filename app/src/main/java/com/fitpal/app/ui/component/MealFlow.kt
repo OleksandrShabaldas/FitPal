@@ -547,6 +547,7 @@ fun dishesTitle(names: List<String>): String = when (names.size) {
 
 /** A problem shown in the page, not over it: title, the reason, and up to three actions. */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun InlineMessageCard(
     title: String,
     reason: String?,
@@ -558,7 +559,11 @@ fun InlineMessageCard(
     Column(modifier.fillMaxWidth().glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = Cream)
         reason?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = CreamMuted) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Wraps instead of squeezing: a third button used to shrink to a one-letter column (16 Dec, #2).
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             primary?.let { (label, action) -> GoldPill(label, action) }
             secondary?.let { (label, action) -> SetupPill(label, selected = false, onClick = action) }
             tertiary?.let { (label, action) ->

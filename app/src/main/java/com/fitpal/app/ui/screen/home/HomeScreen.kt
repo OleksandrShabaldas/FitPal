@@ -959,6 +959,8 @@ private fun HomeHeader(
             }
             Spacer(Modifier.height(4.dp))
             HeaderGreeting(status)
+            // "Your new habit" (spec 21, H1): one line under the greeting, today only; a tap opens the habit.
+            if (isToday) com.fitpal.app.ui.component.HabitMention(Modifier.padding(top = 2.dp))
         }
 
         // The trail has growth waiting — this chip is its only entry point, so the badge

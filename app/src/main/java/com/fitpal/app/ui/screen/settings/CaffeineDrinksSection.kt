@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
@@ -56,6 +59,7 @@ internal fun CaffeineDrinksSection(viewModel: SettingsViewModel) {
     if (!settings.enabled) return
     val drinks by viewModel.caffeineDrinks.collectAsStateWithLifecycle()
     var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<CaffeinePreset?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth().glass().padding(16.dp)) {
         Text("Your drinks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -66,10 +70,19 @@ internal fun CaffeineDrinksSection(viewModel: SettingsViewModel) {
         )
         Spacer(Modifier.height(6.dp))
         drinks.forEach { d ->
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { editing = d }.padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Column(Modifier.weight(1f)) {
                     Text(d.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (d.serving.isNotBlank()) Text(d.serving, style = MaterialTheme.typography.labelSmall, color = CreamFaint)
+                    // Serving · size · calories; a drink without calories says so, since the planner can't log it yet.
+                    val sub = listOfNotNull(
+                        d.serving.takeIf { it.isNotBlank() },
+                        d.ml?.let { "$it ml" },
+                        d.kcal?.let { "${kotlin.math.round(it).toInt()} kcal" } ?: "add calories to log it"
+                    ).joinToString(" · ")
+                    Text(sub, style = MaterialTheme.typography.labelSmall, color = CreamFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text("${d.mg} mg", style = MaterialTheme.typography.labelLarge, color = CaffeineColor)
                 if (drinks.size > 1) {
@@ -113,18 +126,35 @@ internal fun CaffeineDrinksSection(viewModel: SettingsViewModel) {
         }
     }
     if (adding) {
-        AddDrinkSheet(onAdd = { viewModel.addCaffeineDrink(it); adding = false }, onDismiss = { adding = false })
+        DrinkSheet(initial = null, onSave = { viewModel.addCaffeineDrink(it); adding = false }, onDismiss = { adding = false })
+    }
+    editing?.let { d ->
+        DrinkSheet(
+            initial = d,
+            onSave = { viewModel.replaceCaffeineDrink(d.label, it); editing = null },
+            onDismiss = { editing = null }
+        )
     }
 }
 
-/** A drink of your own: its name, an optional serving, and its caffeine. */
+/**
+ * A drink of your own, or one being edited: name, serving, caffeine, and (spec 20 §2) its size and nutrition so
+ * the planner's "Log it" can log it. Protein, fat and carbs fold under "More".
+ */
 @Composable
-private fun AddDrinkSheet(onAdd: (CaffeinePreset) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var serving by remember { mutableStateOf("") }
-    var mgText by remember { mutableStateOf("80") }
+internal fun DrinkSheet(initial: CaffeinePreset?, onSave: (CaffeinePreset) -> Unit, onDismiss: () -> Unit, title: String? = null) {
+    var name by remember { mutableStateOf(initial?.label ?: "") }
+    var serving by remember { mutableStateOf(initial?.serving ?: "") }
+    var mgText by remember { mutableStateOf((initial?.mg ?: 80).toString()) }
+    var mlText by remember { mutableStateOf(initial?.ml?.toString() ?: "") }
+    var kcalText by remember { mutableStateOf(initial?.kcal?.let { fmt(it) } ?: "") }
+    var pText by remember { mutableStateOf(initial?.proteinG?.let { fmt(it) } ?: "") }
+    var fText by remember { mutableStateOf(initial?.fatG?.let { fmt(it) } ?: "") }
+    var cText by remember { mutableStateOf(initial?.carbsG?.let { fmt(it) } ?: "") }
+    var more by remember { mutableStateOf(false) }
     val mg = mgText.toIntOrNull()?.takeIf { it in 1..1000 }
-    TrackerSheet(title = "Add a drink", onDismiss = onDismiss) {
+    fun num(t: String): Float? = t.replace(',', '.').toFloatOrNull()?.takeIf { it >= 0f && it < 5000f }
+    TrackerSheet(title = title ?: if (initial == null) "Add a drink" else "Edit ${initial.label}", onDismiss = onDismiss) {
         OutlinedTextField(
             value = name, onValueChange = { name = it.take(40) },
             label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth()
@@ -142,13 +172,52 @@ private fun AddDrinkSheet(onAdd: (CaffeinePreset) -> Unit, onDismiss: () -> Unit
         )
         Text("mg", style = MaterialTheme.typography.titleMedium, color = CreamMuted, modifier = Modifier.align(Alignment.CenterHorizontally))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = mlText, onValueChange = { mlText = it.filter(Char::isDigit).take(4) },
+                label = { Text("Size, ml") }, singleLine = true, modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+            OutlinedTextField(
+                value = kcalText, onValueChange = { kcalText = it.take(6) },
+                label = { Text("Calories") }, singleLine = true, modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            )
+        }
+        Text(
+            if (more) "Less" else "More: protein, fat, carbs",
+            style = MaterialTheme.typography.labelLarge, color = GoldLight,
+            modifier = Modifier.clip(CircleShape).clickable { more = !more }.padding(vertical = 6.dp)
+        )
+        if (more) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(Triple("Protein, g", pText) { v: String -> pText = v }, Triple("Fat, g", fText) { v: String -> fText = v }, Triple("Carbs, g", cText) { v: String -> cText = v })
+                    .forEach { (label, value, set) ->
+                        OutlinedTextField(
+                            value = value, onValueChange = { set(it.take(5)) },
+                            label = { Text(label) }, singleLine = true, modifier = Modifier.weight(1f),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                    }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GlassButton("Cancel", onClick = onDismiss, modifier = Modifier.weight(1f))
             GoldButton(
-                "Add",
-                onClick = { if (mg != null && name.isNotBlank()) onAdd(CaffeinePreset(name.trim(), serving.trim(), mg)) },
+                if (initial == null) "Add" else "Save",
+                onClick = {
+                    if (mg != null && name.isNotBlank()) onSave(
+                        CaffeinePreset(
+                            name.trim(), serving.trim(), mg,
+                            ml = mlText.toIntOrNull()?.takeIf { it > 0 },
+                            kcal = num(kcalText), proteinG = num(pText), fatG = num(fText), carbsG = num(cText)
+                        )
+                    )
+                },
                 enabled = mg != null && name.isNotBlank(),
                 modifier = Modifier.weight(1f)
             )
         }
     }
 }
+
+private fun fmt(v: Float): String = if (v == kotlin.math.round(v)) kotlin.math.round(v).toInt().toString() else "%.1f".format(java.util.Locale.US, v)

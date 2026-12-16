@@ -30,7 +30,8 @@ class WearStatsPublisher @Inject constructor(
     private val exerciseRepository: ExerciseRepository,
     private val stepRepository: StepRepository,
     private val weightRepository: WeightRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val habitRepository: com.fitpal.app.data.repository.HabitRepository
 ) {
     /** Compute today's numbers and push them to the watch. Best-effort; never throws. */
     suspend fun publishNow() {
@@ -69,7 +70,10 @@ class WearStatsPublisher @Inject constructor(
         val waterGoal = if (waterOverride > 0) waterOverride
             else SettingsRepository.autoWaterGoal(weight ?: 70f)
 
+        val habit = runCatching { habitRepository.activeNow() }.getOrNull()
         return StatsSnapshot(
+            habitShort = habit?.short.orEmpty(),
+            habitText = habit?.text.orEmpty(),
             dateIso = today,
             caloriesConsumed = nutrition.calories.toInt(),
             caloriesTarget = targets?.calories ?: 0,

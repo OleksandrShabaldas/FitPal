@@ -65,7 +65,8 @@ data class WidgetData(
                     proteinG = 82, proteinTargetG = 140, fatG = 48, fatTargetG = 70,
                     carbsG = 150, carbsTargetG = 230, fiberG = 17, fiberTargetG = 30,
                     waterMl = 1250, waterGoalMl = 2500, waterPresets = listOf(250, 330, 500),
-                    fastingEnabled = true, fastEatStartMin = 12 * 60, fastEatEndMin = 20 * 60
+                    fastingEnabled = true, fastEatStartMin = 12 * 60, fastEatEndMin = 20 * 60,
+                    habitShort = "half first", habitText = "When I serve dinner, I take half and go back if I'm still hungry."
                 ),
                 fasting = FastingSchedule(enabled = true),
                 week = (6 downTo 0).map { WidgetDay(today.minusDays(it.toLong()), listOf(1980, 2240, 1870, 2105, 1760, 2310, 1240)[6 - it]) },

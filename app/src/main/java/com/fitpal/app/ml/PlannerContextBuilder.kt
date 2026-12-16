@@ -34,7 +34,8 @@ class PlannerContextBuilder @Inject constructor(
     private val exercise: ExerciseRepository,
     private val reviews: AiReviewRepository,
     private val gallery: GalleryRepository,
-    private val coachMemory: com.fitpal.app.data.repository.CoachMemoryRepository
+    private val coachMemory: com.fitpal.app.data.repository.CoachMemoryRepository,
+    private val habits: com.fitpal.app.data.repository.HabitRepository
 ) {
     /** The facts block for planning [day] under [request]. */
     suspend fun build(request: PlanRequest, day: LocalDate): String = buildString {
@@ -53,6 +54,49 @@ class PlannerContextBuilder @Inject constructor(
         needsBlock()?.let { appendLine(); appendLine(it) }
         memoryBlock()?.let { appendLine(); appendLine(it) }
     }.trim()
+
+    /**
+     * "What should I order?" (spec 20 §4): the same facts as a plan for today, plus the time, the fasting state and
+     * where each food limit stands — no request form (there's no "plan" to describe).
+     */
+    suspend fun buildForMenu(extra: String? = null): String = buildString {
+        val profile = settings.foodProfile.value
+        appendLine("FOOD PROFILE (fact):")
+        appendLine(profileLines(profile))
+        appendLine()
+        val now = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+        appendLine("NOW (fact): ${fastingClockLabel(now)}")
+        val f = settings.fastingSchedule.value
+        if (f.enabled && !f.isEatingAt(now)) appendLine("- They're fasting right now; the eating window opens at ${fastingClockLabel(f.eatStartMin)}")
+        appendLine()
+        appendLine(targetsBlock(LocalDate.now()))
+        appendLine()
+        appendLine(rulesBlock())
+        val room = limitRoomToday()
+        if (room.isNotEmpty()) {
+            appendLine("FOOD LIMITS TODAY (fact): " + room.entries.joinToString(", ") { (kind, left) -> "${kind.title}: ${left.roundToInt()} kcal left" })
+        }
+        needsBlock()?.let { appendLine(); appendLine(it) }
+        memoryBlock()?.let { appendLine(); appendLine(it) }
+        extra?.takeIf { it.isNotBlank() }?.let { appendLine(); appendLine(it) }
+    }.trim()
+
+    /** Calories left today with the Home ring's maths; null without a weight. */
+    suspend fun kcalLeftToday(): Float? {
+        val kg = weights.getLatest().first()?.weightKg ?: return null
+        val iso = LocalDate.now().toString()
+        val t = BmrCalculator.dailyTargets(settings.userProfile.value, kg, settings.dailyCalorieGoal.value, settings.macroSelection.value)
+        val activity = steps.getCaloriesBurned(iso).first() + exercise.getTotalBurnedForDate(iso).first()
+        return t.calories + activity - meals.getDailyNutrition(iso).first().calories
+    }
+
+    /** Each enabled food limit with a cap: calories still allowed today. */
+    suspend fun limitRoomToday(): Map<com.fitpal.app.domain.model.DietaryRuleKind, Float> {
+        val rules = settings.dietaryRules.value.filter { it.enabled && it.dailyLimitKcal > 0 }
+        if (rules.isEmpty()) return emptyMap()
+        val counted = meals.dietaryConsumedTodayOnce(LocalDate.now().toString())
+        return rules.associate { it.kind to (it.dailyLimitKcal - (counted[it.kind] ?: 0)).toFloat() }
+    }
 
     private fun currency(): String = runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrDefault("EUR")
 
@@ -165,8 +209,11 @@ class PlannerContextBuilder @Inject constructor(
             listOfNotNull(p.focus?.let { "focus: $it" }, p.watch?.let { "watch: $it" }).joinToString("; ").takeIf { it.isNotEmpty() }
         }
         val memory = runCatching { coachMemory.current() }.getOrDefault(emptyList())
-        if (advice.isEmpty() && memory.isEmpty()) return null
+        // "Your new habit" (spec 21): plans and menu picks make it easy where it applies.
+        val habit = runCatching { habits.promptBlock() }.getOrNull()
+        if (advice.isEmpty() && memory.isEmpty() && habit == null) return null
         return buildString {
+            habit?.let { appendLine(it); appendLine("- In a recipe it suits, say how in whyItFits; in a menu pick it suits, fill habitFit.") }
             if (advice.isNotEmpty()) {
                 appendLine("COACH'S RECENT ADVICE (follow it where it fits):")
                 advice.forEach { appendLine("- $it") }

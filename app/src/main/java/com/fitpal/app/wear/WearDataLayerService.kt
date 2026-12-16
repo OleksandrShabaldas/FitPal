@@ -34,10 +34,18 @@ class WearDataLayerService : WearableListenerService() {
     @Inject lateinit var stepRepository: StepRepository
     @Inject lateinit var weightRepository: WeightRepository
     @Inject lateinit var statsPublisher: WearStatsPublisher
+    @Inject lateinit var contextNotes: com.fitpal.app.data.repository.ContextNoteRepository
     @Inject lateinit var updateManager: com.fitpal.app.update.UpdateManager
 
     override fun onMessageReceived(event: MessageEvent) {
         when (event.path) {
+            WearContract.PATH_SNACK_PAUSE -> {
+                // The watch's snack pause (spec 21): saved for the coach like the phone's.
+                val parts = String(event.data).trim().split('|')
+                val hunger = parts.getOrNull(0)?.toIntOrNull()?.takeIf { it in 1..5 }
+                val hadIt = parts.getOrNull(1) == "1"
+                runCatching { runBlocking { contextNotes.saveSnackPause(hunger, hadIt) } }
+            }
             WearContract.PATH_LOG_WATER -> {
                 val ml = String(event.data).trim().toFloatOrNull() ?: return
                 if (ml <= 0f) return

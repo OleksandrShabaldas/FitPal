@@ -180,6 +180,10 @@ class MealRepository @Inject constructor(
         NutritionInfo(calories = cal, protein = pro, fat = fat, carbs = carb, fiber = fib)
     }
 
+    /** Per-day energy, protein, carbs and sodium — the weight breakdown's inputs (spec 20 §1). */
+    fun getDailyBodyRange(from: String, to: String): Flow<List<com.fitpal.app.data.local.dao.DailyBodyRow>> =
+        mealLogDao.getDailyBodyRange(from, to)
+
     /** Daily micronutrient totals (all seven in one query). */
     fun getDailyMicros(date: String): Flow<DailyMicros> =
         mealLogDao.getDailyMicrosForDate(date)

@@ -26,12 +26,15 @@ class FitPalApplication : Application() {
         fun widgetUpdater(): com.fitpal.app.widget.WidgetUpdater
         fun mealRepository(): com.fitpal.app.data.repository.MealRepository
         fun settingsRepository(): com.fitpal.app.data.repository.SettingsRepository
+        fun nutritionDao(): com.fitpal.app.data.local.dao.NutritionDao
     }
 
     override fun onCreate() {
         super.onCreate()
         val entryPoint = EntryPointAccessors.fromApplication(this, AppEntryPoint::class.java)
         val foreground = entryPoint.foregroundState()
+        // The app icon's "I want a snack" shortcut (spec 21) — dynamic, so it follows whichever app icon is chosen.
+        com.fitpal.app.snack.SnackShortcut.publish(this)
         // The look (Settings → Appearance) for every activity, the widget picker included. FitPalActivity
         // re-applies it with its own configuration (light/dark) and follows changes.
         runCatching {
@@ -80,6 +83,11 @@ class FitPalApplication : Application() {
                     entryPoint.mealRepository().backfillSeedFiber()
                     settings.markRepairDone(REPAIR_SEED_FIBER)
                 }
+                // Database foods imported at 0 kcal with their macros known (16 Dec, #5): Atwater calories.
+                if (!settings.isRepairDone(REPAIR_ZERO_KCAL)) {
+                    entryPoint.nutritionDao().repairZeroKcalFromMacros()
+                    settings.markRepairDone(REPAIR_ZERO_KCAL)
+                }
             }
         }
 
@@ -113,5 +121,6 @@ class FitPalApplication : Application() {
 
     private companion object {
         const val REPAIR_SEED_FIBER = "seed_fiber_v31"
+        const val REPAIR_ZERO_KCAL = "db_zero_kcal_v2_20"
     }
 }

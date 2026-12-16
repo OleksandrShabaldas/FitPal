@@ -65,7 +65,6 @@ import com.fitpal.app.ui.screen.describe.DescribeFoodScreen
 import com.fitpal.app.ui.screen.exercise.DescribeExerciseScreen
 import com.fitpal.app.ui.screen.exercise.ExerciseDetailScreen
 import com.fitpal.app.ui.screen.gallery.GalleryFoodDetailScreen
-import com.fitpal.app.ui.screen.gallery.GalleryScreen
 import com.fitpal.app.ui.screen.trail.TrailScreen
 import com.fitpal.app.ui.screen.home.HomeScreen
 import com.fitpal.app.ui.screen.search.SearchScreen
@@ -329,12 +328,22 @@ fun FitPalNavHost(
                     onOpenRecipe = { id -> navController.navigate(Screen.PlannedMeal.buildRoute(id)) },
                     onOpenFoodProfile = { navController.navigate(Screen.FoodProfile.route) },
                     onOpenMemory = { navController.navigate(Screen.CoachMemory.route) },
+                    onOpenMenu = { id -> navController.navigate(Screen.MenuResult.buildRoute(id)) },
                     onSwipeRight = neighbour(com.fitpal.app.domain.model.NavTab.COACH, -1),
                     onSwipeLeft = neighbour(com.fitpal.app.domain.model.NavTab.COACH, +1)
                 )
             }
             composable(Screen.FoodProfile.route) {
                 com.fitpal.app.ui.screen.coach.FoodProfileScreen(onBack = safeBack)
+            }
+            composable(
+                route = Screen.MenuResult.route,
+                arguments = listOf(navArgument(Screen.MenuResult.ARG_ID) { type = NavType.StringType })
+            ) {
+                com.fitpal.app.ui.screen.coach.MenuResultScreen(
+                    onBack = safeBack,
+                    onOpenMeal = { navController.navigate(Screen.DescribeFood.route) }
+                )
             }
             composable(Screen.CoachMemory.route) {
                 com.fitpal.app.ui.screen.coach.CoachMemoryScreen(onBack = safeBack)
@@ -401,11 +410,13 @@ fun FitPalNavHost(
                 )
             }
 
+            // Add food → Collection: the real "My collection" screen in quick log (the user's request, 16 Dec 2026).
             composable(Screen.Gallery.route) {
-                GalleryScreen(
+                CollectionScreen(
+                    logMode = true,
                     onLogged = goHome,
                     onBack = safeBack,
-                    onOpenDetail = { foodId -> navController.navigate(Screen.GalleryFoodDetail.buildRoute(foodId)) }
+                    onOpenFood = { foodId -> navController.navigate(Screen.GalleryFoodDetail.buildRoute(foodId)) }
                 )
             }
 

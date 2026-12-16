@@ -162,6 +162,18 @@ class RemoteIngredientEngine @Inject constructor(
             prompt, temperature = 0.7f, jsonMode = true, thinkingLevel = DEEP, onProgress = onProgress, onModel = onModel
         ).trim()
 
+    /** "What should I order?" (spec 20 §4): menu pages (photos) or a PDF, read and picked in one deep call. */
+    suspend fun readMenu(
+        prompt: String,
+        images: List<android.graphics.Bitmap>,
+        files: List<GeminiClient.InlineFile>,
+        onModel: (String) -> Unit,
+        onProgress: (String) -> Unit
+    ): String = gemini.generate(
+        prompt, images = images, temperature = 0.3f, jsonMode = true, thinkingLevel = DEEP,
+        onProgress = onProgress, onModel = onModel, files = files
+    ).trim()
+
     /** Like [generateRawText] but reports which model answered, for the badge. */
     suspend fun generateRawText(prompt: String, onModel: (String) -> Unit): String =
         gemini.generate(
