@@ -7,6 +7,9 @@ import androidx.room.Update
 import com.fitpal.app.data.local.entity.PlannedMealEntity
 import kotlinx.coroutines.flow.Flow
 
+/** A recipe the user has cooked: how often, and when last (epoch millis). */
+data class CookedRecipe(@androidx.room.Embedded val meal: PlannedMealEntity, val times: Int, val lastCooked: Long)
+
 @Dao
 interface PlannedMealDao {
     @Insert
@@ -45,6 +48,21 @@ interface PlannedMealDao {
 
     @Query("UPDATE planned_meals SET status = :status WHERE id = :id")
     suspend fun setStatus(id: Long, status: String)
+
+    @Query("""
+        SELECT p.*, COUNT(DISTINCT m.id) AS times, MAX(m.timestamp) AS lastCooked
+        FROM planned_meals p JOIN meal_logs m ON m.plannedMealId = p.id
+        WHERE EXISTS (SELECT 1 FROM meal_log_items i WHERE i.mealLogId = m.id)
+        GROUP BY p.id ORDER BY lastCooked DESC
+    """)
+    fun cooked(): Flow<List<CookedRecipe>>
+
+    @Query("SELECT COUNT(*) FROM meal_logs m WHERE m.plannedMealId = :id AND EXISTS (SELECT 1 FROM meal_log_items i WHERE i.mealLogId = m.id)")
+    suspend fun timesCooked(id: Long): Int
+
+    /** The recipe's photo on its logged meals: where there's none yet, or where the recipe's [old] one was. */
+    @Query("UPDATE meal_log_items SET photoPath = :path WHERE mealLogId IN (SELECT id FROM meal_logs WHERE plannedMealId = :id) AND (photoPath IS NULL OR photoPath = :old)")
+    suspend fun setMealPhotos(id: Long, old: String?, path: String?)
 
     @Query("SELECT * FROM planned_meals")
     suspend fun all(): List<PlannedMealEntity>

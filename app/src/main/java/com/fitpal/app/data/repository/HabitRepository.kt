@@ -49,18 +49,32 @@ class HabitRepository @Inject constructor(
     suspend fun activeNow(): HabitEntity? = dao.latest(HabitStatus.ACTIVE.name)
     suspend fun proposedNow(): HabitEntity? = dao.latest(HabitStatus.PROPOSED.name)
 
-    /** Whether the coach may propose one now: none running or waiting, and none dismissed in the last 7 days. */
-    suspend fun canPropose(): Boolean {
-        if (activeNow() != null || proposedNow() != null) return false
-        val weekAgo = System.currentTimeMillis() - 7L * 24 * 3600 * 1000
-        return dao.endedSince(weekAgo).none { it.status == HabitStatus.DISMISSED.name }
+    fun next(): Flow<HabitEntity?> = dao.observeLatest(HabitStatus.NEXT.name)
+
+    /**
+     * Whether the coach may propose one now. "Not now" only dismisses that habit, never the others (spec 22, bug 5).
+     * While one is running it's rare: nothing waiting in Up next, and none proposed in the last [QUIET_DAYS] days (the
+     * overview adds the other half of the rule: only a [strong] pattern).
+     */
+    suspend fun canPropose(strong: Boolean = false): Boolean {
+        if (proposedNow() != null) return false
+        if (activeNow() == null) return true
+        if (!strong || dao.latest(HabitStatus.NEXT.name) != null) return false
+        return System.currentTimeMillis() - (dao.lastProposedAt() ?: 0L) >= QUIET_DAYS * 24 * 3600 * 1000
+    }
+
+    /** "Save for next": waits in Up next until the running habit ends. Nothing running → it simply starts. */
+    suspend fun saveForNext(h: HabitEntity) {
+        if (activeNow() == null) { start(h); return }
+        dao.latest(HabitStatus.NEXT.name)?.takeIf { it.id != h.id }?.let { dao.update(it.copy(status = HabitStatus.DISMISSED.name, endedAt = System.currentTimeMillis())) }
+        dao.update(h.copy(status = HabitStatus.NEXT.name))
     }
 
     /** The habits the coach must not propose again: built ones, and ones stopped or dismissed in the last 60 days. */
     suspend fun recentlyEnded(): List<HabitEntity> = dao.endedSince(System.currentTimeMillis() - 60L * 24 * 3600 * 1000)
 
     suspend fun saveProposal(p: HabitProposal, source: AiSource?): Long? {
-        if (!canPropose()) return null
+        if (proposedNow() != null) return null
         return dao.insert(
             HabitEntity(
                 text = p.text, short = p.short, reason = p.reason, reasonsJson = HabitParser.tipsToJson(p.reasons),
@@ -92,10 +106,18 @@ class HabitRepository @Inject constructor(
     suspend fun stop(h: HabitEntity) = end(h, HabitStatus.STOPPED)
     suspend fun build(h: HabitEntity) = end(h, HabitStatus.BUILT)
     /** Undo of stop / build / dismiss: back as it was. */
-    suspend fun restore(h: HabitEntity) { dao.update(h); changed() }
+    suspend fun restore(h: HabitEntity) {
+        // Undoing the end of the running habit puts the one it let through back in Up next.
+        if (h.status == HabitStatus.ACTIVE.name) proposedNow()?.let { dao.update(it.copy(status = HabitStatus.NEXT.name)) }
+        dao.update(h); changed()
+    }
 
     private suspend fun end(h: HabitEntity, status: HabitStatus) {
         dao.update(h.copy(status = status.name, endedAt = System.currentTimeMillis()))
+        // The running habit ended: what waited in Up next is offered now.
+        if (h.status == HabitStatus.ACTIVE.name && proposedNow() == null) {
+            dao.latest(HabitStatus.NEXT.name)?.let { dao.update(it.copy(status = HabitStatus.PROPOSED.name, proposedAt = System.currentTimeMillis())) }
+        }
         changed()
     }
 
@@ -173,6 +195,9 @@ class HabitRepository @Inject constructor(
     }
 
     companion object {
+        /** Days between suggestions while a habit is running. */
+        const val QUIET_DAYS = 7L
+
         fun cueKind(h: HabitEntity): CueKind = CueKind.from(h.cueKind)
     }
 }

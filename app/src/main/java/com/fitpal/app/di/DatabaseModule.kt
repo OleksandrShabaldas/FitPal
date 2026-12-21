@@ -72,7 +72,8 @@ object DatabaseModule {
                 FitPalDatabase.MIGRATION_35_36,
                 FitPalDatabase.MIGRATION_36_37,
                 FitPalDatabase.MIGRATION_37_38,
-                FitPalDatabase.MIGRATION_38_39
+                FitPalDatabase.MIGRATION_38_39,
+                FitPalDatabase.MIGRATION_39_40
             )
             .build()
         // TODO: When USDA database is ready, use .createFromAsset("usda_foods.db")

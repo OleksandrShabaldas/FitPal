@@ -110,6 +110,8 @@ class AskCoachViewModel @Inject constructor(
 internal fun AskYourCoachSection(
     onOpenMenu: (Long) -> Unit,
     onUndoSnackbar: suspend (String) -> Boolean,
+    /** "What should I cook?" under the menu tile. */
+    cook: @Composable () -> Unit = {},
     viewModel: AskCoachViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -155,23 +157,10 @@ internal fun AskYourCoachSection(
     Column(Modifier.fillMaxWidth().glass().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text("Ask your coach", style = MaterialTheme.typography.titleMedium, color = Cream)
         Spacer(Modifier.height(10.dp))
-        // The tool's tile: gold-tinted, so it reads as the thing to tap in the moment.
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .background(GoldLight.copy(alpha = 0.08f))
-                .border(1.dp, GoldLight.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        AskTile(
+            icon = Icons.AutoMirrored.Filled.MenuBook, title = "What should I order?",
+            subtitle = "Show me the menu and I'll pick three, for today and for you."
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = GoldLight, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("What should I order?", style = MaterialTheme.typography.titleSmall, color = Cream)
-            }
-            Text(
-                "Show me the menu and I'll pick three, for today and for you.",
-                style = MaterialTheme.typography.bodySmall, color = CreamMuted
-            )
             val busy = job?.status is MenuStatus.Running || job?.status is MenuStatus.OnlineFailed
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SetupPill("Snap the menu", selected = false, modifier = Modifier.aiGlow(!busy)) { if (!busy) { pages.clear(); pdf = null; snap() } }
@@ -208,10 +197,10 @@ internal fun AskYourCoachSection(
                 }
                 Icon(Icons.Default.ChevronRight, contentDescription = null, tint = CreamFaint)
             }
-        } else {
-            Spacer(Modifier.height(8.dp))
-            Text("More ways to ask are coming here.", style = MaterialTheme.typography.labelSmall, color = CreamFaint)
         }
+        Spacer(Modifier.height(10.dp))
+        cook()
+        Spacer(Modifier.height(4.dp))
     }
 
     if (sending) {
@@ -249,6 +238,26 @@ internal fun AskYourCoachSection(
                 }
             }
         }
+    }
+}
+
+/** One tool's tile: gold-tinted, so it reads as the thing to tap in the moment. */
+@Composable
+internal fun AskTile(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, actions: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(GoldLight.copy(alpha = 0.08f))
+            .border(1.dp, GoldLight.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = GoldLight, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Cream)
+        }
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = CreamMuted)
+        actions()
     }
 }
 

@@ -33,6 +33,9 @@ object MealJson {
         .put("have", JSONArray(r.ingredients.map { it.have }))
         .put("steps", JSONArray(r.steps.map { it.toJson() })).put("tips", JSONArray(r.tips))
         .put("allergens", JSONArray(r.allergens.toList()))
+        .put("base", JSONArray(r.ingredients.map { it.baseGrams?.toDouble() ?: -1.0 }))
+        .put("added", JSONArray(r.ingredients.map { it.added }))
+        .put("removed", JSONArray(r.removed)).put("plannedKcal", r.plannedKcal.toDouble()).put("bound", r.bound)
         .toString()
 
     fun decodeRecipe(json: String?): com.fitpal.app.domain.model.PlannedRecipe? {
@@ -42,6 +45,8 @@ object MealJson {
             fun strings(key: String) = o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
             val ingredients = decodeIngredients(o.optJSONArray("ingredients")?.toString())
             val have = o.optJSONArray("have")
+            val base = o.optJSONArray("base")
+            val added = o.optJSONArray("added")
             com.fitpal.app.domain.model.PlannedRecipe(
                 name = o.optString("name"),
                 mealType = o.optString("mealType"),
@@ -51,12 +56,19 @@ object MealJson {
                 servings = o.optInt("servings", 1),
                 difficulty = o.optString("difficulty"),
                 whyItFits = o.optString("whyItFits"),
-                ingredients = ingredients.mapIndexed { i, ing -> com.fitpal.app.domain.model.RecipeIngredient(ing, have?.optBoolean(i, false) ?: false) },
+                ingredients = ingredients.mapIndexed { i, ing -> com.fitpal.app.domain.model.RecipeIngredient(
+                    ing, have?.optBoolean(i, false) ?: false,
+                    baseGrams = base?.optDouble(i, -1.0)?.toFloat()?.takeIf { it > 0f }, added = added?.optBoolean(i, false) ?: false
+                ) },
                 // Plain strings before 2.15, step objects since (docs/redesign/14).
                 steps = com.fitpal.app.domain.model.RecipeStep.listFrom(o.optJSONArray("steps")),
                 tips = strings("tips"),
-                allergens = strings("allergens").toSet()
-            )
+                allergens = strings("allergens").toSet(),
+                removed = strings("removed"),
+                plannedKcal = o.optDouble("plannedKcal", 0.0).toFloat(),
+                bound = o.optBoolean("bound", false)
+                // Recipes made before 2.21 get their amounts tied here.
+            ).let { com.fitpal.app.domain.RecipeAmounts.bind(it) }
         }.getOrNull()
     }
 

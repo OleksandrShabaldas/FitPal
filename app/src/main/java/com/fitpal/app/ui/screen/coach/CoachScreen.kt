@@ -27,7 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.RestaurantMenu
+import androidx.compose.material.icons.filled.SoupKitchen
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,18 +48,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.fitpal.app.domain.model.MealTypes
-import com.fitpal.app.domain.model.PlanRequest
-import com.fitpal.app.domain.model.PlanScope
 import com.fitpal.app.ml.PlanStatus
 import com.fitpal.app.ui.component.AnalysingStrip
 import com.fitpal.app.ui.component.BackdropTheme
-import com.fitpal.app.ui.component.GoldPill
 import com.fitpal.app.ui.component.GradientBackdrop
 import com.fitpal.app.ui.component.InlineMessageCard
 import com.fitpal.app.ui.component.SetupPill
 import com.fitpal.app.ui.component.TrackerSheet
-import com.fitpal.app.ui.component.logDateLabel
 import com.fitpal.app.ui.component.swipeNavigation
 import com.fitpal.app.ui.theme.Cream
 import com.fitpal.app.ui.theme.CreamFaint
@@ -80,7 +75,8 @@ import java.time.format.DateTimeFormatter
 fun CoachScreen(
     onOpenReview: (period: String, key: String) -> Unit,
     onOpenPlan: (requestId: String) -> Unit,
-    onOpenRecipe: (Long) -> Unit,
+    onOpenPlans: () -> Unit,
+    onOpenRecipes: () -> Unit,
     onOpenFoodProfile: () -> Unit,
     onOpenMemory: () -> Unit = {},
     onOpenMenu: (Long) -> Unit = {},
@@ -92,14 +88,12 @@ fun CoachScreen(
     val plannerOn by viewModel.plannerEnabled.collectAsStateWithLifecycle()
     val profile by viewModel.foodProfile.collectAsStateWithLifecycle()
     val job by viewModel.job.collectAsStateWithLifecycle()
-    val upcoming by viewModel.upcoming.collectAsStateWithLifecycle()
-    val savedCount by viewModel.savedCount.collectAsStateWithLifecycle()
-    val lastPlan by viewModel.lastOpenPlan.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
 
-    var requestSheet by remember { mutableStateOf<PlanRequest?>(null) }
+    var askPlan by remember { mutableStateOf(false) }
+    var askFilled by remember { mutableStateOf(false) }
     var recent by remember { mutableStateOf(emptyList<String>()) }
     var left by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var showEarlier by remember { mutableStateOf(false) }
@@ -113,8 +107,8 @@ fun CoachScreen(
             if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) viewModel.undoDismissSkipped(item)
         }
     }
-    LaunchedEffect(requestSheet != null) {
-        if (requestSheet != null) {
+    LaunchedEffect(askPlan) {
+        if (askPlan) {
             recent = viewModel.recentIngredients()
             left = viewModel.leftToday()
         }
@@ -142,6 +136,20 @@ fun CoachScreen(
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(msg, actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Short) ==
                             androidx.compose.material3.SnackbarResult.ActionPerformed
+                    },
+                    cook = {
+                        if (plannerOn) CookTile(
+                            job = job,
+                            onNew = { askFilled = false; askPlan = true },
+                            onPlans = onOpenPlans,
+                            onRecipes = onOpenRecipes,
+                            onOpenPlan = { job?.requestId?.let(onOpenPlan); viewModel.dismissJob() },
+                            onRetryOnline = viewModel::retryOnline,
+                            onUseOnDevice = viewModel::useOnDevice,
+                            onCancel = viewModel::cancelPlan,
+                            onTryAgain = { askFilled = true; askPlan = true },
+                            onDismiss = viewModel::dismissJob
+                        )
                     }
                 )
             }
@@ -214,57 +222,6 @@ fun CoachScreen(
                 }
             }
 
-            // ---- Meal planner (off = invisible) ----
-            if (plannerOn) item {
-                Section("Meal planner") {
-                    when (val s = job?.status) {
-                        is PlanStatus.Running -> AnalysingStrip(message = s.message, source = s.source)
-                        is PlanStatus.OnlineFailed -> InlineMessageCard(
-                            title = "Online AI isn't available",
-                            reason = s.reason,
-                            primary = "Try online again" to { viewModel.retryOnline() },
-                            secondary = "Use on-device" to { viewModel.useOnDevice() },
-                            tertiary = "Cancel" to { viewModel.cancelPlan() }
-                        )
-                        is PlanStatus.Failed -> InlineMessageCard(
-                            title = "Couldn't make the plan",
-                            reason = s.message,
-                            primary = "Try again" to { requestSheet = viewModel.requestFor(job?.scope ?: PlanScope.DINNER) },
-                            tertiary = "Dismiss" to { viewModel.dismissJob() }
-                        )
-                        is PlanStatus.Done -> LinkRow(
-                            "Your plan is ready",
-                            if (s.count == 1) "1 recipe" else "${s.count} recipes",
-                            ready = true
-                        ) { job?.requestId?.let(onOpenPlan); viewModel.dismissJob() }
-                        null -> Unit
-                    }
-                    if (job?.status is PlanStatus.Running || job?.status is PlanStatus.OnlineFailed) Spacer(Modifier.height(10.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GoldPill("Plan a meal", { requestSheet = viewModel.requestFor(PlanScope.DINNER) }, modifier = Modifier.aiGlow())
-                        SetupPill("Plan my day", selected = false, modifier = Modifier.aiGlow()) { requestSheet = viewModel.requestFor(PlanScope.DAY) }
-                        SetupPill("Plan my week", selected = false, modifier = Modifier.aiGlow()) { requestSheet = viewModel.requestFor(PlanScope.WEEK) }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    upcoming.firstOrNull()?.let { m ->
-                        Divider()
-                        LinkRow(
-                            "Coming up: " + dayWord(m.date) + " · " + MealTypes.label(m.mealType ?: MealTypes.DINNER).lowercase(),
-                            m.name
-                        ) { onOpenRecipe(m.id) }
-                    }
-                    lastPlan?.let { id ->
-                        Divider()
-                        LinkRow("Your last plan", "Recipes you haven't scheduled yet") { onOpenPlan(id) }
-                    }
-                    if (savedCount > 0) {
-                        Divider()
-                        LinkRow("Ideas you saved", "$savedCount") { onOpenPlan(com.fitpal.app.ui.navigation.Screen.PlanResults.SAVED) }
-                    }
-                    Divider()
-                    LinkRow("Your food profile", profile.summary) { onOpenFoodProfile() }
-                }
-            }
         }
         androidx.compose.material3.SnackbarHost(
             snackbar,
@@ -289,20 +246,21 @@ fun CoachScreen(
         }
     }
 
-    requestSheet?.let { initial ->
-        PlanRequestSheet(
-            initial = initial,
-            favouriteCuisines = profile.cuisines,
-            recentIngredients = recent,
-            leftToday = left,
-            onlineAvailable = viewModel.onlineAvailable(),
-            onGenerate = { req ->
-                requestSheet = null
-                scope.launch { onOpenPlan(viewModel.startPlan(req)) }
-            },
-            onDismiss = { requestSheet = null }
-        )
-    }
+    if (askPlan) PlanRequestSheet(
+        last = remember { viewModel.lastRequest() },
+        startFilled = askFilled,
+        suggestSize = viewModel::suggestSize,
+        onOpenFoodProfile = { askPlan = false; onOpenFoodProfile() },
+        favouriteCuisines = profile.cuisines,
+        recentIngredients = recent,
+        leftToday = left,
+        onlineAvailable = viewModel.onlineAvailable(),
+        onGenerate = { req ->
+            askPlan = false
+            scope.launch { onOpenPlan(viewModel.startPlan(req)) }
+        },
+        onDismiss = { askPlan = false }
+    )
 
     if (showEarlier) {
         TrackerSheet(title = "Earlier reviews", onDismiss = { showEarlier = false }) {
@@ -323,12 +281,40 @@ fun CoachScreen(
     }
 }
 
-private fun dayWord(iso: String?): String {
-    val d = iso?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return ""
-    return when (d) {
-        LocalDate.now() -> "Today"
-        LocalDate.now().plusDays(1) -> "Tomorrow"
-        else -> logDateLabel(d)
+/**
+ * "What should I cook?" (spec 22): the second tool under Ask your coach — New recipe (the questions), My plans, My
+ * recipes — with the running plan's progress inside it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CookTile(
+    job: com.fitpal.app.ml.PlanJob?,
+    onNew: () -> Unit, onPlans: () -> Unit, onRecipes: () -> Unit, onOpenPlan: () -> Unit,
+    onRetryOnline: () -> Unit, onUseOnDevice: () -> Unit, onCancel: () -> Unit, onTryAgain: () -> Unit, onDismiss: () -> Unit
+) {
+    AskTile(icon = Icons.Default.SoupKitchen, title = "What should I cook?", subtitle = "A meal, a day or a week, planned around you.") {
+        val busy = job?.status is PlanStatus.Running || job?.status is PlanStatus.OnlineFailed
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SetupPill("✦ New recipe", selected = false, modifier = Modifier.aiGlow(!busy)) { if (!busy) onNew() }
+            SetupPill("Plans", selected = false, onClick = onPlans)
+            SetupPill("Recipes", selected = false, onClick = onRecipes)
+        }
+    }
+    when (val s = job?.status) {
+        is PlanStatus.Running -> { Spacer(Modifier.height(10.dp)); AnalysingStrip(message = s.message, source = s.source) }
+        is PlanStatus.OnlineFailed -> {
+            Spacer(Modifier.height(10.dp))
+            InlineMessageCard(
+                title = "Online AI isn't available", reason = s.reason,
+                primary = "Try online again" to onRetryOnline, secondary = "Use on-device" to onUseOnDevice, tertiary = "Cancel" to onCancel
+            )
+        }
+        is PlanStatus.Failed -> {
+            Spacer(Modifier.height(10.dp))
+            InlineMessageCard(title = "Couldn't make the plan", reason = s.message, primary = "Try again" to onTryAgain, tertiary = "Dismiss" to onDismiss)
+        }
+        is PlanStatus.Done -> LinkRow("Your plan is ready", if (s.count == 1) "1 recipe" else "${s.count} recipes", ready = true, onClick = onOpenPlan)
+        null -> Unit
     }
 }
 

@@ -62,18 +62,27 @@ import java.time.temporal.TemporalAdjusters
 /** The form's steps; Budget only shows when they can buy more. */
 private enum class PlanStep(val title: String) {
     WHAT("What to plan"), HAVE("What you have"), BUDGET("Budget"), FEEL("What do you feel like?"),
-    GOAL("What's the meal for?"), CUISINE("Cuisine"), TIME("Cooking time"), SERVINGS("Servings")
+    GOAL("What's the meal for?"), CUISINE("Cuisine"), TIME("Cooking time"), SERVINGS("How many portions?")
 }
 
+/** The questions that can be skipped; the others need an answer before Next lights up. */
+private val OPTIONAL = setOf(PlanStep.HAVE, PlanStep.BUDGET, PlanStep.FEEL)
+
 /**
- * The short form before each plan (docs/redesign/10): one question per step, a progress bar, Back
- * and Next — and "Generate" from the very first step, since every later step has a default. Starts
- * from the last request.
+ * The questions before each plan (spec 22, bug 1): one per step, nothing picked for you, Next only once it's answered
+ * (or Skip where it's optional), and Generate only on the last one. "Same as last time" fills in the last answers
+ * and goes straight there. A single meal's size is worked out and shown under "What's the meal for?", yours to change.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlanRequestSheet(
-    initial: PlanRequest,
+    /** The last plan's answers, for "Same as last time"; null = none yet. */
+    last: PlanRequest?,
+    /** Open with [last] already filled in, on the last question ("Try again" after a failed plan). */
+    startFilled: Boolean = false,
+    /** How big this meal would be, worked out from the day (null = no weight logged yet). */
+    suggestSize: suspend (PlanRequest) -> Int? = { null },
+    onOpenFoodProfile: () -> Unit = {},
     favouriteCuisines: Set<String>,
     recentIngredients: List<String>,
     leftToday: Pair<Int, Int>?,
@@ -81,18 +90,32 @@ fun PlanRequestSheet(
     onGenerate: (PlanRequest) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var req by remember { mutableStateOf(initial) }
-    var stepIndex by remember { mutableIntStateOf(0) }
+    var req by remember { mutableStateOf(if (startFilled && last != null) last else PlanRequest()) }
+    var answered by remember { mutableStateOf(if (startFilled && last != null) PlanStep.entries.toSet() else emptySet()) }
+    var dayPicked by remember { mutableStateOf(startFilled) }
+    var stepIndex by remember { mutableIntStateOf(if (startFilled && last != null) Int.MAX_VALUE else 0) }
+    var size by remember { mutableStateOf<Int?>(null) }
+    fun answer(s: PlanStep, r: PlanRequest) { req = r; answered = answered + s }
+    // The size follows the meal and the day until you set your own.
+    androidx.compose.runtime.LaunchedEffect(req.scope, req.date) {
+        size = if (req.scope.isOneMeal) suggestSize(req.copy(kcal = null)) else null
+    }
     var pickingDay by remember { mutableStateOf(false) }
     val steps = PlanStep.entries.filter { it != PlanStep.BUDGET || !req.onlyHave }
-    val step = steps[stepIndex.coerceIn(0, steps.size - 1)]
+    val at = stepIndex.coerceIn(0, steps.size - 1)
+    val step = steps[at]
+    val canGoOn = when (step) {
+        PlanStep.WHAT -> step in answered && dayPicked
+        in OPTIONAL -> true
+        else -> step in answered
+    }
 
     if (pickingDay) {
         DatePickerDialog(
             initialDate = req.date,
             title = if (req.scope == PlanScope.WEEK) "Start the week on" else "Plan for which day?",
             confirmLabel = "Use this day",
-            onConfirm = { d -> req = req.copy(date = d); pickingDay = false },
+            onConfirm = { d -> req = req.copy(date = d, kcal = null); dayPicked = true; pickingDay = false },
             onDismiss = { pickingDay = false }
         )
     }
@@ -103,7 +126,7 @@ fun PlanRequestSheet(
             steps.forEachIndexed { i, _ ->
                 Box(
                     Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(50))
-                        .background(if (i <= stepIndex) GoldLight else filmColor(0.12f))
+                        .background(if (i <= at) GoldLight else filmColor(0.12f))
                 )
             }
         }
@@ -112,9 +135,17 @@ fun PlanRequestSheet(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (step) {
                 PlanStep.WHAT -> {
-                    Pills(PlanScope.entries.map { it.label }, req.scope.label) { label ->
+                    if (last != null) SetupPill("Same as last time: ${last.scope.label.lowercase()}", selected = false) {
+                        req = last
+                        answered = PlanStep.entries.toSet()
+                        dayPicked = true
+                        stepIndex = Int.MAX_VALUE
+                    }
+                    Pills(PlanScope.entries.map { it.label }, if (step in answered) req.scope.label else "") { label ->
                         val scope = PlanScope.entries.first { it.label == label }
-                        req = req.copy(scope = scope, date = if (scope == PlanScope.WEEK) LocalDate.now() else req.date)
+                        // A week starts today or next Monday, so the day is asked again when that changes.
+                        if ((scope == PlanScope.WEEK) != (req.scope == PlanScope.WEEK)) dayPicked = false
+                        answer(step, req.copy(scope = scope, date = if (dayPicked) req.date else LocalDate.now(), kcal = null))
                     }
                     Label(if (req.scope == PlanScope.WEEK) "Starting" else "For")
                     val today = LocalDate.now()
@@ -122,7 +153,7 @@ fun PlanRequestSheet(
                         listOf("Today" to today, "Next Monday" to today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)))
                     } else listOf("Today" to today, "Tomorrow" to today.plusDays(1))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        options.forEach { (label, d) -> SetupPill(label, selected = req.date == d) { req = req.copy(date = d) } }
+                        options.forEach { (label, d) -> SetupPill(label, selected = dayPicked && req.date == d) { req = req.copy(date = d, kcal = null); dayPicked = true } }
                         SetupPill(
                             if (options.none { it.second == req.date }) logDateLabel(req.date) else "Pick a day",
                             selected = options.none { it.second == req.date }
@@ -134,6 +165,10 @@ fun PlanRequestSheet(
                             style = MaterialTheme.typography.bodySmall, color = CreamFaint
                         )
                     }
+                    Text(
+                        "Your food profile: allergies, likes, kitchen ›", style = MaterialTheme.typography.labelLarge, color = GoldLight,
+                        modifier = Modifier.clip(CircleShape).clickable(onClick = onOpenFoodProfile).padding(vertical = 8.dp)
+                    )
                 }
 
                 PlanStep.HAVE -> {
@@ -179,7 +214,7 @@ fun PlanRequestSheet(
 
                 PlanStep.GOAL -> {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PlanGoal.entries.forEach { g -> SetupPill(g.label, selected = req.goal == g) { req = req.copy(goal = g) } }
+                        PlanGoal.entries.forEach { g -> SetupPill(g.label, selected = step in answered && req.goal == g) { answer(step, req.copy(goal = g)) } }
                     }
                     if (req.goal == PlanGoal.FIT_LEFT) {
                         Text(
@@ -188,39 +223,52 @@ fun PlanRequestSheet(
                             style = MaterialTheme.typography.bodySmall, color = CreamMuted
                         )
                     }
+                    // How big this meal should be: the coach's own rule keeps it sensible, and it's yours to change.
+                    val kcal = req.kcal ?: size
+                    if (req.scope.isOneMeal && kcal != null) {
+                        Label("Size of this meal")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("About $kcal kcal", style = MaterialTheme.typography.titleMedium, color = Cream)
+                                Text(if (req.kcal == null) "Worked out from your day" else "Your choice", style = MaterialTheme.typography.bodySmall, color = CreamMuted)
+                            }
+                            RoundStep(Icons.Default.Remove, "Smaller meal") { req = req.copy(kcal = (kcal - 50).coerceAtLeast(100)) }
+                            Spacer(Modifier.width(10.dp))
+                            RoundStep(Icons.Default.Add, "Bigger meal") { req = req.copy(kcal = (kcal + 50).coerceAtMost(2000)) }
+                        }
+                    }
                 }
 
                 PlanStep.CUISINE -> {
                     val all = favouriteCuisines.toList() + com.fitpal.app.domain.model.FoodProfile.CUISINES.filter { it !in favouriteCuisines }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SetupPill("Any", selected = req.cuisine == null) { req = req.copy(cuisine = null) }
-                        all.forEach { c -> SetupPill(c, selected = req.cuisine == c) { req = req.copy(cuisine = c) } }
+                        SetupPill("Any", selected = step in answered && req.cuisine == null) { answer(step, req.copy(cuisine = null)) }
+                        all.forEach { c -> SetupPill(c, selected = step in answered && req.cuisine == c) { answer(step, req.copy(cuisine = c)) } }
                     }
                 }
 
-                PlanStep.TIME -> Pills(PlanRequest.TIMES.map { it.toString() }, req.timeMinutes.toString(), label = { if (it == "60") "60+ min" else "$it min" }) {
-                    req = req.copy(timeMinutes = it.toInt())
+                PlanStep.TIME -> Pills(PlanRequest.TIMES.map { it.toString() }, if (step in answered) req.timeMinutes.toString() else "", label = { if (it == "60") "60+ min" else "$it min" }) {
+                    answer(step, req.copy(timeMinutes = it.toInt()))
                 }
 
                 PlanStep.SERVINGS -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RoundStep(Icons.Default.Remove, "Fewer") { req = req.copy(servings = (req.servings - 1).coerceAtLeast(1)) }
-                        Text(
-                            "${req.servings}", style = MaterialTheme.typography.headlineSmall, color = Cream,
-                            modifier = Modifier.padding(horizontal = 18.dp)
-                        )
-                        RoundStep(Icons.Default.Add, "More") { req = req.copy(servings = (req.servings + 1).coerceAtMost(8)) }
-                    }
-                    Text("Nutrition is always for the portion you eat.", style = MaterialTheme.typography.bodySmall, color = CreamFaint)
+                    Pills((1..8).map { it.toString() }, if (step in answered) req.servings.toString() else "") { answer(step, req.copy(servings = it.toInt())) }
+                    Text("Calories are always for the portion you eat. You can change this later.", style = MaterialTheme.typography.bodySmall, color = CreamFaint)
                 }
             }
         }
 
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (stepIndex > 0) GlassButton("Back", onClick = { stepIndex-- }, modifier = Modifier.weight(1f))
-            if (stepIndex < steps.size - 1) GlassButton("Next", onClick = { stepIndex++ }, modifier = Modifier.weight(1f))
-            GoldButton("Generate", onClick = { onGenerate(req) }, modifier = Modifier.weight(1f).aiGlow())
+            if (at > 0) GlassButton("Back", onClick = { stepIndex = at - 1 }, modifier = Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+            val empty = when (step) {
+                PlanStep.HAVE -> req.have.isEmpty() && !req.onlyHave
+                PlanStep.BUDGET -> req.budget == null
+                PlanStep.FEEL -> req.feelPills.isEmpty() && req.feel.isBlank()
+                else -> false
+            }
+            if (at < steps.size - 1) GoldButton(if (empty) "Skip" else "Next", onClick = { stepIndex = at + 1 }, enabled = canGoOn, modifier = Modifier.weight(1f))
+            else GoldButton("✦ Generate", onClick = { onGenerate(req) }, enabled = canGoOn, modifier = Modifier.weight(1f).aiGlow(canGoOn))
         }
     }
 }

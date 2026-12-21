@@ -111,22 +111,27 @@ class NutritionRepository @Inject constructor(
     }
 
     private fun tokenize(s: String): List<String> =
-        s.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotBlank() }
+        FoodResults.fold(s).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
 
     /** FTS MATCH with lenient prefixes per token: "horalka" -> "(horalka* OR horalk* OR horal*)". */
-    private fun ftsMatchExpr(tokens: List<String>): String =
-        tokens.joinToString(" ") { t ->
+    private fun ftsMatchExpr(tokens: List<String>): String {
+        val asTyped = tokens.joinToString(" ") { t ->
             val variants = LinkedHashSet<String>()
             variants.add("$t*")
             if (t.length >= 5) variants.add(t.dropLast(1) + "*")
             if (t.length >= 7) variants.add(t.dropLast(2) + "*")
+            // Typed as one word: "cocacola" also finds "coca cola" (every place it could split).
+            if (t.length in 6..16) for (i in 3..t.length - 3) variants.add("\"${t.take(i)} ${t.drop(i)}*\"")
             "(" + variants.joinToString(" OR ") + ")"
         }
+        // …and typed as two: "coca cola" also finds "cocacola".
+        return if (tokens.size == 2) "($asTyped) OR ${tokens.joinToString("")}*" else asTyped
+    }
 
     private suspend fun ftsCandidates(tokens: List<String>, poolSize: Int): List<UsdaFoodEntity>? =
         try {
             val sql = "SELECT f.* FROM usda_foods f JOIN usda_fts x ON f.fdcId = x.rowid " +
-                "WHERE usda_fts MATCH ? LIMIT ?"
+                "WHERE usda_fts MATCH ? ORDER BY f.scans DESC LIMIT ?"
             nutritionDao.searchRaw(SimpleSQLiteQuery(sql, arrayOf(ftsMatchExpr(tokens), poolSize)))
         } catch (e: Exception) {
             null  // FTS table not present yet (branded/full DB not imported)
@@ -166,6 +171,7 @@ class NutritionRepository @Inject constructor(
             { it.second / 1000 },
             { FoodResults.sourceRank(it.first) },
             { FoodResults.incomplete(it.first) },
+            { -it.first.scans },
             { it.second % 1000 }
         ))
         return scored.map { it.first }
@@ -173,8 +179,13 @@ class NutritionRepository @Inject constructor(
 
     /** Lower = closer. null when a query word has no acceptable match in the name. */
     private fun fuzzyScore(description: String, queryTokens: List<String>): Int? {
-        val nameTokens = tokenize(description)
-        if (nameTokens.isEmpty()) return null
+        val single = tokenize(FoodResults.fold(description))
+        if (single.isEmpty()) return null
+        val nameTokens = single + single.zipWithNext { a, b -> a + b }
+        // A word only its "(brand)" has (Powerade by Coca-Cola) counts, but after the products named that.
+        val own = tokenize(FoodResults.fold(description.replace(Regex("\\([^()]*\\)\\s*$"), ""))).let { w -> w + w.zipWithNext { a, b -> a + b } }
+        val whole = queryTokens.joinToString("")
+        if (queryTokens.size > 1 && whole in single) return description.length.coerceAtMost(999)
         var total = 0
         for (qt in queryTokens) {
             var best = Int.MAX_VALUE
@@ -185,6 +196,7 @@ class NutritionRepository @Inject constructor(
             }
             if (best > fuzzThreshold(qt.length)) return null
             total += best
+            if (own.isNotEmpty() && own.none { tokenDistance(qt, it) <= fuzzThreshold(qt.length) }) total += 3
         }
         // Tie-break: shorter, simpler names are usually the closer match (e.g. "Apple" > "Apple pie").
         return total * 1000 + description.length.coerceAtMost(999)
@@ -280,17 +292,15 @@ class NutritionRepository @Inject constructor(
         // before the full USDA / European databases are imported.
         ensureBasicSeeded()
         // Pull extra, since duplicates merge and empty rows drop out (FoodResults.tidy).
-        val local = FoodResults.tidy(searchFoods(query, limit * 2), limit)
-        if (local.size >= 5) return local
+        val found = searchFoods(query, POOL_SIZE)
+        val local = FoodResults.tidy(found, limit, query)
+        // Enough good answers here (basic foods, or products known to be widely scanned): no network.
+        if (local.count { FoodResults.sourceRank(it) == 0 || it.scans > 0 } >= 5) return local
         val off = barcodeRepository.searchOpenFoodFacts(query)
-        val seenIds = HashSet<Int>()
-        val seenNames = HashSet<String>()
-        val merged = ArrayList<UsdaFoodEntity>()
-        for (food in local + off) {
-            val nameKey = food.description.lowercase()
-            if (seenIds.add(food.fdcId) && seenNames.add(nameKey)) merged.add(food)
-        }
-        return FoodResults.tidy(merged.notHidden(), limit)
+        // The fresh online row (with its scan count) wins over the cached one.
+        val merged = (off + found).distinctBy { it.fdcId }.notHidden()
+        val ranked = rankByFuzzy(merged, tokenize(query)).ifEmpty { merged }
+        return FoodResults.tidy(ranked, limit, query)
     }
 
     suspend fun getFoodById(fdcId: Int): UsdaFoodEntity? =

@@ -51,6 +51,18 @@ class PlannerRepository @Inject constructor(
         dao.update(m.copy(status = PlannedMealEntity.SCHEDULED, date = date.toString(), mealType = mealType))
     }
 
+    // ---- Recipes you've cooked (spec 22, feature 4): every recipe with a logged meal behind it ----
+    fun cooked(): Flow<List<com.fitpal.app.data.local.dao.CookedRecipe>> = dao.cooked()
+    suspend fun wasCooked(id: Long): Boolean = dao.timesCooked(id) > 0
+    suspend fun rate(id: Long, rating: String?) { dao.get(id)?.let { dao.update(it.copy(rating = rating)) } }
+
+    /** The user's photo, on the recipe and on the logged meals cooked from it (never over a photo a meal already had). */
+    suspend fun setPhoto(id: Long, path: String?) {
+        val m = dao.get(id) ?: return
+        dao.update(m.copy(photoPath = path))
+        dao.setMealPhotos(id, m.photoPath, path)
+    }
+
     suspend fun saveIdea(id: Long) = dao.setStatus(id, PlannedMealEntity.SAVED)
     suspend fun dismiss(id: Long) = dao.setStatus(id, PlannedMealEntity.DISMISSED)
 
@@ -63,7 +75,7 @@ class PlannerRepository @Inject constructor(
         dao.update(
             m.copy(
                 name = recipe.name, recipeJson = MealJson.encodeRecipe(recipe),
-                kcalPerServing = recipe.kcal, proteinPerServing = recipe.protein
+                kcalPerServing = recipe.kcal, proteinPerServing = recipe.protein, servings = recipe.servings
             )
         )
     }

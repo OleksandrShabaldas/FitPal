@@ -8,7 +8,8 @@ import org.json.JSONObject
  * own reply (a `HABIT:` line, no extra call), accepted or edited by the person, shown where they'll see it, and
  * finished ("Habits you've built") when it runs on its own. Progress is read from what's logged — never asked.
  */
-enum class HabitStatus { PROPOSED, ACTIVE, BUILT, STOPPED, DISMISSED }
+/** NEXT = "Up next": saved while another habit runs, offered when that one ends (spec 22, bug 5). At most one. */
+enum class HabitStatus { PROPOSED, ACTIVE, NEXT, BUILT, STOPPED, DISMISSED }
 
 /** What keeps it in mind outside the app: a physical cue (a note on the fridge), a phone cue (rare), or none. */
 enum class CueKind { PHYSICAL, PHONE, NONE;
@@ -100,10 +101,18 @@ object HabitParser {
     /** (the reply without the line, the raw JSON or null). Anchored to the start of a line. */
     fun split(text: String): Pair<String, String?> {
         val lines = text.lines()
-        val idx = lines.indexOfLast { it.trimStart().startsWith("HABIT:", ignoreCase = true) }
+        // "**HABIT:**" and JSON spread over several lines are read too: they used to be lost without a word.
+        val head = Regex("^[\\s*_#>-]*HABIT:[\\s*_]*", RegexOption.IGNORE_CASE)
+        val idx = lines.indexOfLast { head.containsMatchIn(it) }
         if (idx < 0) return text to null
-        val raw = lines[idx].trimStart().substring("HABIT:".length).trim()
-        val rest = (lines.subList(0, idx) + lines.subList(idx + 1, lines.size)).joinToString("\n").trimEnd()
+        var end = idx
+        var raw = head.replace(lines[idx], "").trim()
+        fun open(s: String) = s.isEmpty() || s.count { it == '{' } > s.count { it == '}' }
+        while (open(raw) && end + 1 < lines.size && end - idx < 30 && !Regex("^[A-Z]{4,}\\b.*:").containsMatchIn(lines[end + 1])) {
+            end++
+            raw = (raw + "\n" + lines[end]).trim()
+        }
+        val rest = (lines.subList(0, idx) + lines.subList(end + 1, lines.size)).joinToString("\n").trimEnd()
         return rest to raw.ifBlank { null }
     }
 

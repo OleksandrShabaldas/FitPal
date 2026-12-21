@@ -789,7 +789,7 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
 
     private fun planShape(mealTypes: List<String>) = """
         Reply with ONLY this JSON:
-        {"meals":[{"mealType":"<${mealTypes.joinToString("|")}>","name":"<dish name>","cuisine":"<cuisine>","timeMinutes":<total minutes>,"servings":<number>,"difficulty":"easy|medium|hard","whyItFits":"<one short sentence with numbers on why it suits this person today>","ingredients":[ item objects ],"steps":[{"phase":"prep|cook|serve","title":"<2-5 words>","text":"<the full instruction>","uses":["<ingredient with amount>"],"minutes":<only for a waiting step>}],"tips":["<tip>"]}],
+        {"meals":[{"mealType":"<${mealTypes.joinToString("|")}>","name":"<dish name>","cuisine":"<cuisine>","timeMinutes":<total minutes>,"servings":<number>,"difficulty":"easy|medium|hard","whyItFits":"<one short sentence with numbers on why it suits this person today>","ingredients":[ item objects ],"steps":[{"phase":"prep|cook|serve","title":"<2-5 words>","text":"<the full instruction>","uses":["<ingredient with amount>"],"tools":["<tool>"],"minutes":<only for a waiting step>}],"tips":["<tip>"]}],
          "shopping":[{"name":"<thing to buy>","amount":"<e.g. 200 g>","estimatedCost":<number or null>}]}
     """.trimIndent()
 
@@ -817,8 +817,12 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
           measure, marinate, preheat), cook, serve. Each step: a 2-5 word "title" and a full "text" that
           says HOW MUCH (spoons with grams in brackets: "1 tsp (5 g) paprika", "1 tbsp (10 g) oil"),
           HOW HOT (low / medium / medium-high / high, or °C for the oven), HOW LONG, and HOW TO TELL IT'S
-          DONE (colour, texture, internal temperature). "uses": the ingredients that step uses, with
-          amounts. "minutes": only when the step is waiting (simmer, bake, rest, marinate), else leave it
+          DONE (colour, texture, internal temperature). Every amount is for ONE portion, like the ingredients,
+          and is written as {{amount|ingredient name exactly as in "ingredients"}} right where the amount goes, so
+          the app can change it: "Put {{120 g|Blueberries}} blueberries and {{1 tsp (10 g)|Honey}} honey in a small
+          pot". Use that for every ingredient amount and nothing else. "uses": the ingredients that step uses,
+          with amounts. "tools": the cookware and tools it needs, 1-3 words each ("Small pot", "Whisk"); leave out
+          plates and cutlery. "minutes": only when the step is waiting (simmer, bake, rest, marinate), else leave it
           out. Usually 6-14 steps; never skip preheating, seasoning or resting.
         - Tips: 0-2 swaps or shortcuts.
         - shopping: what to buy for these meals (not what they have), with rough cost when there's a budget.
@@ -846,11 +850,28 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
         6. Steps: 5 to 10 steps in order, each with "phase" (prep, cook or serve), a short "title" and a
            "text" that says how much (spoons with grams, like "1 tbsp (10 g) oil"), how hot (low, medium or
            high, or °C for the oven), how long, and how to tell it is done. "uses" lists that step's
-           ingredients with amounts. Add "minutes" only for waiting steps (simmer, bake, rest).
+           ingredients with amounts. "tools" lists the cookware it needs ("Small pot"). Amounts are for one portion. Add "minutes" only for waiting steps (simmer, bake, rest).
         7. Write numbers, not words, in the JSON. Use the exact keys shown.
         Example item: $PLAN_ITEM_EXAMPLE
 
         ${planShape(mealTypes)}
+    """.trimIndent()
+
+    /** Rewrites a recipe's steps after the user added or took out ingredients (spec 22, bug 2). Amounts for one portion. */
+    fun rewriteSteps(name: String, ingredients: List<String>, steps: List<String>, added: List<String>, removed: List<String>): String = """
+        The user changed the ingredients of this recipe. Rewrite its cooking steps to match, keeping everything that still works.
+        Recipe: $name
+        Ingredients now (for ONE portion): ${ingredients.joinToString("; ")}
+        ${if (added.isEmpty()) "" else "New: ${added.joinToString(", ")}"}
+        ${if (removed.isEmpty()) "" else "Taken out (never mention or use them): ${removed.joinToString(", ")}"}
+        Current steps:
+        ${steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n        ")}
+
+        Rules: use exactly the ingredients listed, every one of them. Adjust times and heat where the change needs it. Write every
+        ingredient amount as {{amount|ingredient name exactly as listed}}, for one portion. Each step says how much, how hot, how
+        long and how to tell it's done.
+        Reply with ONLY this JSON:
+        {"steps":[{"phase":"prep|cook|serve","title":"<2-5 words>","text":"<the full instruction>","uses":["<ingredient with amount>"],"tools":["<tool>"],"minutes":<only for a waiting step>}]}
     """.trimIndent()
 
     // ---------------------------------------------------------------- "What should I order?" (spec 20 §4)

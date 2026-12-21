@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
@@ -76,6 +77,7 @@ import javax.inject.Inject
 class HabitViewModel @Inject constructor(private val repo: HabitRepository) : ViewModel() {
     val active: StateFlow<HabitEntity?> = repo.active().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val proposed: StateFlow<HabitEntity?> = repo.proposed().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val next: StateFlow<HabitEntity?> = repo.next().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val built: StateFlow<List<HabitEntity>> = repo.built().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** The active habit's progress, recomputed when it changes. */
@@ -85,6 +87,7 @@ class HabitViewModel @Inject constructor(private val repo: HabitRepository) : Vi
 
     fun day(h: HabitEntity): Int = repo.dayNumber(h)
     fun start(h: HabitEntity, text: String = h.text, reason: String = h.reason, cue: String = h.cue) { viewModelScope.launch { repo.start(h, text, reason, cue) } }
+    fun saveForNext(h: HabitEntity) { viewModelScope.launch { repo.saveForNext(h) } }
     fun dismiss(h: HabitEntity) { viewModelScope.launch { repo.dismiss(h) } }
     fun stop(h: HabitEntity) { viewModelScope.launch { repo.stop(h) } }
     fun build(h: HabitEntity) { viewModelScope.launch { repo.build(h) } }
@@ -101,7 +104,7 @@ fun habitLine(h: HabitEntity): String = "Your new habit: ${h.short}"
  * Start · Edit · Not now. No fields until Edit.
  */
 @Composable
-fun HabitProposalCard(h: HabitEntity, onStart: () -> Unit, onEdit: () -> Unit, onNotNow: () -> Unit, modifier: Modifier = Modifier) {
+fun HabitProposalCard(h: HabitEntity, onStart: () -> Unit, onEdit: () -> Unit, onNotNow: () -> Unit, modifier: Modifier = Modifier, onSaveForNext: (() -> Unit)? = null) {
     Column(modifier.fillMaxWidth().glass().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = GoldLight, modifier = Modifier.size(13.dp))
@@ -112,9 +115,13 @@ fun HabitProposalCard(h: HabitEntity, onStart: () -> Unit, onEdit: () -> Unit, o
         if (h.reason.isNotBlank()) IconLine(Icons.Default.Eco, h.reason)
         if (h.cue.isNotBlank()) IconLine(Icons.AutoMirrored.Filled.StickyNote2, h.cue)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            GoldPill("Start", onClick = onStart)
-            Spacer(Modifier.width(8.dp))
-            SetupPill("Edit", selected = false, onClick = onEdit)
+            // Another habit is running: this one can wait for its turn (Up next).
+            if (onSaveForNext != null) GoldPill("Save for next", onClick = onSaveForNext)
+            else {
+                GoldPill("Start", onClick = onStart)
+                Spacer(Modifier.width(8.dp))
+                SetupPill("Edit", selected = false, onClick = onEdit)
+            }
             Spacer(Modifier.weight(1f))
             Text("Not now", style = MaterialTheme.typography.labelLarge, color = CreamMuted, modifier = Modifier.clip(CircleShape).clickable(onClick = onNotNow).padding(8.dp))
         }
@@ -279,6 +286,7 @@ fun CoachHabitCard(modifier: Modifier = Modifier, viewModel: HabitViewModel = hi
     val proposed by viewModel.proposed.collectAsStateWithLifecycle()
     val active by viewModel.active.collectAsStateWithLifecycle()
     val built by viewModel.built.collectAsStateWithLifecycle()
+    val next by viewModel.next.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<HabitEntity?>(null) }
     var sheet by remember { mutableStateOf(false) }
     var showBuilt by remember { mutableStateOf(false) }
@@ -299,9 +307,23 @@ fun CoachHabitCard(modifier: Modifier = Modifier, viewModel: HabitViewModel = hi
                     }
                 }
             }
-        } else if (p != null) {
-            HabitProposalCard(p, onStart = { viewModel.start(p) }, onEdit = { editing = p }, onNotNow = { viewModel.dismiss(p) })
+            next?.let { n ->
+                Row(Modifier.fillMaxWidth().glass().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                        Text("Up next", style = MaterialTheme.typography.labelMedium, color = GoldLight)
+                        Text(n.text, style = MaterialTheme.typography.bodyMedium, color = Cream, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(
+                        androidx.compose.material.icons.Icons.Default.Close, contentDescription = "Remove from Up next", tint = CreamMuted,
+                        modifier = Modifier.size(44.dp).clip(CircleShape).clickable { viewModel.dismiss(n) }.padding(13.dp)
+                    )
+                }
+            }
         }
+        if (p != null) HabitProposalCard(
+            p, onStart = { viewModel.start(p) }, onEdit = { editing = p }, onNotNow = { viewModel.dismiss(p) },
+            onSaveForNext = if (a != null) ({ viewModel.saveForNext(p) }) else null
+        )
         if (built.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().glass().clickable { showBuilt = true }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Habits you've built", style = MaterialTheme.typography.bodyLarge, color = Cream, modifier = Modifier.weight(1f))

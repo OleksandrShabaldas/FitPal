@@ -31,53 +31,115 @@ object FoodResults {
     /** 1 when the row has gaps (no calories, or no macros at all) — complete rows go first. */
     fun incomplete(food: UsdaFoodEntity): Int =
         if (food.caloriesPer100g <= 0f && !food.isDrink) 1
-        else if (food.proteinPer100g <= 0f && food.fatPer100g <= 0f && food.carbsPer100g <= 0f && food.caloriesPer100g > 0f) 1
+        else if (food.proteinPer100g <= 0f && food.fatPer100g <= 0f && food.carbsPer100g <= 0f && food.caloriesPer100g > 5f) 1
         else 0
 
     fun isEmpty(food: UsdaFoodEntity): Boolean =
         sourceRank(food) > 0 && !food.isDrink && food.caloriesPer100g <= 0f &&
             food.proteinPer100g <= 0f && food.fatPer100g <= 0f && food.carbsPer100g <= 0f
 
-    fun tidy(results: List<UsdaFoodEntity>, limit: Int): List<UsdaFoodEntity> {
+    /**
+     * [query] teaches which words belong together: searching "cocacola" makes "Coca-Cola" and "Cocacola" one name.
+     * Rows that can't be right are dropped ([implausible]); within one name a row far off a much more scanned one is
+     * dropped too. The kept row is the most scanned, so its calories win (spec 22, bug 4).
+     */
+    fun tidy(results: List<UsdaFoodEntity>, limit: Int, query: String = ""): List<UsdaFoodEntity> {
+        val joined = joinedWords(results, query)
         val groups = ArrayList<MutableList<UsdaFoodEntity>>()
         val keys = ArrayList<String>()
         for (food in results) {
-            if (isEmpty(food)) continue
-            val key = mergeKey(food.description)
+            if (isEmpty(food) || implausible(food)) continue
+            val key = mergeKey(food.description, joined)
             val at = keys.indices.firstOrNull { i -> keys[i] == key && groups[i].any { sameEnergy(it, food) } }
             if (at != null) groups[at].add(food) else { keys.add(key); groups.add(mutableListOf(food)) }
         }
-        return groups.take(limit).map { g ->
-            val best = g.minWith(compareBy<UsdaFoodEntity>({ incomplete(it) }, { sourceRank(it) }, { it.description.length }))
+        val scans = groups.map { g -> g.maxOf { it.scans } }
+        return groups.indices.filter { i ->
+            keys.indices.none { j -> j != i && keys[j] == keys[i] && scans[j] >= TRUSTED_SCANS && scans[j] >= 20 * maxOf(scans[i], 1) && sourceRank(groups[i].first()) > 0 }
+        }.take(limit).map { i ->
+            val g = groups[i]
+            val best = g.minWith(compareBy<UsdaFoodEntity>({ incomplete(it) }, { sourceRank(it) }, { -it.scans }, { it.description.length }))
             val name = if (g.size > 1) withoutSizes(best.description) else best.description
-            best.copy(description = displayName(withoutRedundantBrand(name)))
+            best.copy(description = displayName(withoutRedundantBrand(name)), scans = g.maxOf { it.scans })
         }
     }
 
+    /** A product scanned this often is trusted over a rare one of the same name with other calories. */
+    private const val TRUSTED_SCANS = 50
+
+    private val BEER = listOf("beer", "pivo", "piwo", "birell", "radler", "nealko*", "lager", "ale", "wine", "alcohol*")
+    private val ZERO_NAME = Regex("""(?<![\p{L}\p{N}])(?:zero|sugar[\s-]?free|no sugar|zero sugar|bez cukru|ohne zucker|sans sucres?|sin az[uú]car)(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
+
+    /**
+     * A crowd-entered product whose numbers contradict its name or each other: a "zero" drink with sugar in it, more
+     * energy than pure fat, a soft drink with 594 kcal, or macros worth far more than its calories.
+     */
+    fun implausible(f: UsdaFoodEntity): Boolean {
+        if (sourceRank(f) == 0) return false
+        val kcal = f.caloriesPer100g
+        val soda = f.proteinPer100g < 1f && f.fatPer100g < 1f && kcal <= 70f
+        val drink = f.isDrink || com.fitpal.app.domain.Drinks.isDrink(f.description, f.foodCategory)
+        if ((drink || soda) && kcal > 8f && f.carbsPer100g > 2f && ZERO_NAME.containsMatchIn(f.description) &&
+            !com.fitpal.app.domain.TextMatch.containsAny(f.description, BEER)) return true
+        if (kcal > 910f || f.proteinPer100g + f.fatPer100g + f.carbsPer100g > 105f) return true
+        val macros = com.fitpal.app.domain.FoodEnergy.fromMacros(f.proteinPer100g, f.fatPer100g, f.carbsPer100g, f.fiberPer100g)
+        if (macros <= 0f) return false
+        val known = listOf(f.proteinPer100g, f.fatPer100g, f.carbsPer100g).count { it > 0f }
+        val over = kcal > macros * 1.6f + 40f && (known >= 2 || drink && kcal > 300f)
+        // Sweeteners and fibre make macros read high, so only a wide gap counts.
+        val under = kcal > 0f && macros > kcal * 2f + 60f
+        return over || under
+    }
+
+    /** Pairs of words the query or another row writes as one: {"cocacola"}. */
+    private fun joinedWords(results: List<UsdaFoodEntity>, query: String): Set<String> {
+        val singles = (results.asSequence().map { it.description } + query).flatMap { wordsOf(it) }.filter { it.length >= 6 }.toSet()
+        if (singles.isEmpty()) return emptySet()
+        return results.asSequence().map { it.description }.plus(query).flatMap { d -> wordsOf(d).zipWithNext { a, b -> a + b } }.filter { it in singles }.toSet()
+    }
+
+    private fun wordsOf(s: String): List<String> = fold(s).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
+
+    /** Lower case, accents off: "Açúcar" = "acucar". */
+    fun fold(s: String): String = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
     // ---- Names ----
 
-    private val SIZE = Regex("""\b\d+(?:[.,]\d+)?\s*(?:fl\.?\s*oz|oz|ml|cl|dl|l|ltr|litre|liter|litr|g|kg|lb|lbs|pack|pk|ct|x)\b""", RegexOption.IGNORE_CASE)
+    private val SIZE = Regex("""\b\d+(?:[.,]\d+)?\s*(?:fl\.?\s*oz|oz|ml|cl|dl|l|lt|lit|ltr|litre|liter|litr|g|kg|lb|lbs|pack|pk|ct|x)\b""", RegexOption.IGNORE_CASE)
     /** Pack and container words, in the languages the food database has (English, Polish, Czech, Slovak, German, …). */
     private val PACK_WORDS = setOf(
         "can", "cans", "bottle", "bottles", "pack", "multipack", "carton", "box", "jar", "pet", "pl", "bot", "btl", "plastic",
         "count", "ct", "pcs", "pc", "piece", "pieces", "sleeve", "tin",
-        "puszka", "puszki", "butelka", "butelki", "plechovka", "lahev", "láhev", "flasche", "dose", "bouteille", "canette",
+        "puszka", "puszki", "butelka", "butelki", "plechovka", "lahev", "flasche", "dose", "bouteille", "canette",
         "lata", "botella", "lattina", "bottiglia", "банка", "пляшка", "бутылка", "бутилка"
     )
     /** Words that only say what kind of thing it is: "Pepsi, cola" is still Pepsi. */
     private val GENERIC_WORDS = setOf(
-        "cola", "soda", "soft", "drink", "drinks", "beverage", "carbonated", "fizzy", "pop", "napój", "napoj", "gazowany", "limonáda"
+        "original", "originale", "gust", "gusto", "classic", "taste", "gout", "sabor", "mini", "slim",
+        "cola", "soda", "soft", "drink", "drinks", "beverage", "carbonated", "fizzy", "pop", "napoj", "gazowany", "limonada"
     )
+    private val CAFFEINE = listOf("caffein", "koffein", "cafein", "kofein")
+    private val ZERO_WORDS = setOf("zero", "null", "senza", "sugar", "sugars", "free", "no", "acucar", "azucar", "azucares", "zuccheri", "sucre", "sucres", "sans", "sin", "bez", "cukru", "ohne", "zucker")
     private val TRAILING_BRAND = Regex("""\s*\(([^()]*)\)\s*$""")
     private fun isNumber(w: String) = w.all { it.isDigit() }
 
     /** The words that name the product, sizes / numbers / packs / generic words / a trailing "(brand)" aside, in any order. */
-    fun mergeKey(description: String): String {
-        val core = TRAILING_BRAND.replace(description, "")
-        val words = SIZE.replace(core, " ").lowercase()
-            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() && it !in PACK_WORDS && !isNumber(it) }
-        val named = words.filter { it !in GENERIC_WORDS }.ifEmpty { words }
-        return named.distinct().sorted().joinToString(" ")
+    fun mergeKey(description: String, joined: Set<String> = emptySet()): String {
+        val core = TRAILING_BRAND.replace(description, "").ifBlank { description }
+        val raw = wordsOf(SIZE.replace(core, " "))
+        val words = ArrayList<String>()
+        var i = 0
+        while (i < raw.size) {
+            val pair = raw.getOrNull(i + 1)?.let { raw[i] + it }
+            if (pair != null && pair in joined) { words += pair; i += 2 } else { words += raw[i]; i++ }
+        }
+        val kept = words.filter { it !in PACK_WORDS && !isNumber(it) }
+        // "Zero", "zero sugar", "zero açúcar" are one drink; "sugar" alone still means something.
+        val zero = kept.any { it == "zero" } || ZERO_NAME.containsMatchIn(core)
+        // "Caffeine free", "zero caffeina", "koffeinfrei": its own drink, whatever the language.
+        val noCaffeine = kept.any { w -> CAFFEINE.any { w.startsWith(it) } }
+        val named = kept.filter { w -> w !in GENERIC_WORDS && !((zero || noCaffeine) && w in ZERO_WORDS) && CAFFEINE.none { w.startsWith(it) } }
+        return (named.ifEmpty { kept }.distinct().sorted() + listOfNotNull("zero".takeIf { zero }, "nocaffeine".takeIf { noCaffeine })).joinToString(" ")
     }
 
     private fun sameEnergy(a: UsdaFoodEntity, b: UsdaFoodEntity): Boolean {
@@ -91,7 +153,7 @@ object FoodResults {
         val brand = TRAILING_BRAND.find(description)?.value.orEmpty()
         val core = SIZE.replace(TRAILING_BRAND.replace(description, ""), " ")
         val kept = core.split(' ').filter { w ->
-            val bare = w.trim(',', '.', ';').lowercase()
+            val bare = fold(w.trim(',', '.', ';'))
             bare.isNotEmpty() && bare !in PACK_WORDS && !isNumber(bare.replace(".", "").replace(",", ""))
         }
         val cleaned = kept.joinToString(" ").replace(Regex("\\s*,\\s*(,\\s*)*"), ", ").trim(' ', ',')

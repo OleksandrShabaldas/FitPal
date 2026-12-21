@@ -70,7 +70,8 @@ class CoachViewModel @Inject constructor(
     private val steps: StepRepository,
     private val exercise: ExerciseRepository,
     private val pipeline: FoodAnalysisPipeline,
-    private val coachMemory: com.fitpal.app.data.repository.CoachMemoryRepository
+    private val coachMemory: com.fitpal.app.data.repository.CoachMemoryRepository,
+    private val planFacts: com.fitpal.app.ml.PlannerContextBuilder
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(CoachUiState())
@@ -79,13 +80,6 @@ class CoachViewModel @Inject constructor(
     val plannerEnabled: StateFlow<Boolean> = settings.plannerEnabled
     val foodProfile: StateFlow<FoodProfile> = settings.foodProfile
     val job: StateFlow<PlanJob?> = jobs.state
-    val upcoming: StateFlow<List<PlannedMealEntity>> = planner.upcoming()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val savedCount: StateFlow<Int> = planner.saved().map { it.size }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
-    val lastOpenPlan: StateFlow<String?> = planner.latestOpenRequest()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
     val todayKey: String get() = LocalDate.now().toString()
 
     /** Reload the reviews (on every visit — one may have been written since). */
@@ -160,18 +154,13 @@ class CoachViewModel @Inject constructor(
 
     // ---- The planner ----
 
-    /** The last request, with [scope] picked from the button pressed. */
-    fun requestFor(scope: PlanScope): PlanRequest {
-        val last = PlanRequest.fromJson(settings.lastPlanRequest)
-        val profile = settings.foodProfile.value
-        return last.copy(
-            scope = scope,
-            date = if (scope == PlanScope.WEEK) LocalDate.now() else last.date,
-            servings = if (settings.lastPlanRequest.isBlank()) profile.cookingFor else last.servings,
-            budget = last.budget ?: profile.budget,
-            budgetPer = if (last.budget == null) profile.budgetPer else last.budgetPer
-        )
-    }
+    /** The last plan's answers (its day moved to today, its size worked out anew), or null before the first plan. */
+    fun lastRequest(): PlanRequest? =
+        settings.lastPlanRequest.takeIf { it.isNotBlank() }?.let { PlanRequest.fromJson(it).copy(kcal = null) }
+
+    /** How big the asked-for meal should be, for the form. */
+    suspend fun suggestSize(r: PlanRequest): Int? =
+        r.scope.mealType?.let { t -> runCatching { planFacts.sizes(r, r.date, listOf(t))[t] }.getOrNull() }
 
     /** Start planning; returns the request id (the results screen follows it). */
     fun startPlan(request: PlanRequest): String {

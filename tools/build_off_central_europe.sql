@@ -21,7 +21,8 @@ COPY (
     TRY_CAST(proteins_100g      AS DOUBLE) AS protein_100g,
     TRY_CAST(fat_100g           AS DOUBLE) AS fat_100g,
     TRY_CAST(carbohydrates_100g AS DOUBLE) AS carbs_100g,
-    TRY_CAST(serving_quantity   AS DOUBLE) AS serving_g
+    TRY_CAST(serving_quantity   AS DOUBLE) AS serving_g,
+    TRY_CAST(unique_scans_n     AS INTEGER) AS scans
   FROM read_csv(
     'https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz',
     delim = '\t', header = true, all_varchar = true, ignore_errors = true, quote = ''

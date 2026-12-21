@@ -69,6 +69,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -326,9 +328,9 @@ fun MealTypePills(selected: String, onSelected: (String) -> Unit, modifier: Modi
             val on = type == selected
             val shape = RoundedCornerShape(50)
             Box(
-                // The Log bar's own frost under every pill, so the list scrolling behind can't show through (the
-                // 1 Dec review, #7); the picked one adds its gold tint and outline on top.
-                Modifier.weight(1f).height(40.dp).glass(shape).clip(shape)
+                // Real frost under every pill (spec 22, bug 3): the list behind is blurred, not just tinted; the
+                // picked one adds its gold tint and outline on top.
+                Modifier.weight(1f).height(40.dp).floatingFrost(shape).clip(shape)
                     .then(
                         if (on) Modifier.background(GoldLight.copy(alpha = 0.16f), shape).border(BorderStroke(1.dp, GoldLight.copy(alpha = 0.6f)), shape)
                         else Modifier
@@ -344,6 +346,33 @@ fun MealTypePills(selected: String, onSelected: (String) -> Unit, modifier: Modi
             }
         }
     }
+}
+
+/** What the floating controls blur: the list inside the same [FloatingBottomBox]. Null = nothing scrolls behind them. */
+internal val LocalFloatHaze = androidx.compose.runtime.compositionLocalOf<dev.chrisbanes.haze.HazeState?> { null }
+
+/**
+ * The surface of a control that floats over a scrolling list (spec 22, bug 3). In Glow and Liquid glass it really
+ * blurs what's behind it, like the tab bar, on the look's solid overlay colour so text on it always reads; Glow's plain
+ * [glass] is only a tint. Before Android 12 there's no blur, so it's nearly solid. Paper and Material are solid anyway.
+ */
+@Composable
+internal fun Modifier.floatingFrost(shape: androidx.compose.ui.graphics.Shape): Modifier {
+    val haze = LocalFloatHaze.current ?: return glass(shape)
+    val base = com.fitpal.app.ui.theme.OverlaySurface
+    if (LookState.style == com.fitpal.app.ui.theme.LookStyle.PAPER || LookState.style == com.fitpal.app.ui.theme.LookStyle.MATERIAL) {
+        return clip(shape).background(base).glass(shape)
+    }
+    val light = LookState.colors.isLight
+    return clip(shape)
+        .hazeEffect(state = haze) {
+            blurRadius = 18.dp
+            backgroundColor = base
+            tints = listOf(dev.chrisbanes.haze.HazeTint(base.copy(alpha = 0.62f)))
+            fallbackTint = dev.chrisbanes.haze.HazeTint(base.copy(alpha = 0.94f))
+        }
+        .background(Color.White.copy(alpha = if (light) 0.30f else 0.06f), shape)
+        .border(BorderStroke(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = if (light) 0.9f else 0.34f), Color.White.copy(alpha = 0.12f)))), shape)
 }
 
 /**
@@ -364,7 +393,10 @@ fun FloatingBottomBox(
     val density = androidx.compose.ui.platform.LocalDensity.current
     var barPx by remember { mutableStateOf(0) }
     val fadePx = with(density) { FLOAT_FADE.toPx() }
+    val haze = remember { dev.chrisbanes.haze.HazeState() }
     val fade = Modifier
+        // One level back: the whole app already sits in the tab bar's own haze source, and Haze only blurs sources behind that.
+        .hazeSource(haze, zIndex = -1f)
         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
@@ -372,7 +404,7 @@ fun FloatingBottomBox(
                 // Fully there above the controls, faint behind them (still visibly scrolling past).
                 drawRect(
                     brush = Brush.verticalGradient(
-                        0f to Color.Black, 1f to Color.Black.copy(alpha = 0.04f),
+                        0f to Color.Black, 1f to Color.Black.copy(alpha = 0.42f),
                         startY = size.height - barPx - fadePx, endY = size.height - barPx * 0.35f
                     ),
                     blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
@@ -381,10 +413,12 @@ fun FloatingBottomBox(
         }
     Box(modifier) {
         content(fade, with(density) { barPx.toDp() } + 16.dp)
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { barPx = it.height },
-            content = bottom
-        )
+        androidx.compose.runtime.CompositionLocalProvider(LocalFloatHaze provides haze) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { barPx = it.height },
+                content = bottom
+            )
+        }
     }
 }
 
@@ -604,7 +638,9 @@ fun LogBar(
     /** The action starts the AI ("Analyse", "Analyse again"): it gets the AI glow while enabled. */
     aiAction: Boolean = actionLabel.startsWith("Analyse") || actionLabel.startsWith("✦"),
     wideAction: Boolean = false,
-    onCancel: (() -> Unit)? = null
+    onCancel: (() -> Unit)? = null,
+    /** A quieter second action beside the main one ("Cook" on a recipe). */
+    second: Pair<String, () -> Unit>? = null
 ) {
     if (wideAction) {
         Box(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -625,7 +661,7 @@ fun LogBar(
     val shown by animateIntAsState(totalKcal ?: 0, animationSpec = tween(400), label = "logTotal")
     Row(
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-            .glass(RoundedCornerShape(50)).padding(start = if (onCancel != null) 6.dp else 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            .floatingFrost(RoundedCornerShape(50)).padding(start = if (onCancel != null) 6.dp else 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.weight(1f)) {
@@ -658,6 +694,13 @@ fun LogBar(
                 }
             }
             Spacer(Modifier.width(4.dp))
+        }
+        second?.let { (label, action) ->
+            Text(
+                label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Cream, maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(com.fitpal.app.ui.theme.filmColor(0.10f)).clickable(onClick = action).padding(horizontal = 16.dp, vertical = 10.dp)
+            )
+            Spacer(Modifier.width(6.dp))
         }
         GoldPill(actionLabel, onAction, enabled = actionEnabled, modifier = if (aiAction) Modifier.aiGlow(enabled = actionEnabled) else Modifier)
     }

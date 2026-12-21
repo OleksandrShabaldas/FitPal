@@ -28,6 +28,9 @@ interface HabitDao {
     @Query("SELECT * FROM habits WHERE status IN ('BUILT','STOPPED','DISMISSED') AND COALESCE(endedAt, proposedAt) >= :since ORDER BY proposedAt DESC")
     suspend fun endedSince(since: Long): List<HabitEntity>
 
+    @Query("SELECT MAX(proposedAt) FROM habits")
+    suspend fun lastProposedAt(): Long?
+
     @Query("SELECT * FROM habits WHERE id = :id")
     suspend fun get(id: Long): HabitEntity?
 }

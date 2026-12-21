@@ -64,7 +64,7 @@ import com.fitpal.app.data.local.entity.WeightEntryEntity
         UsdaFoodEntity::class,
         WeightEntryEntity::class
     ],
-    version = 39,
+    version = 40,
     exportSchema = true
 )
 abstract class FitPalDatabase : RoomDatabase() {
@@ -642,6 +642,15 @@ abstract class FitPalDatabase : RoomDatabase() {
                         "`startedAt` INTEGER, `endedAt` INTEGER, `notes` TEXT NOT NULL, `mineText` INTEGER NOT NULL, " +
                         "`graduationAskedFor` TEXT, `source` TEXT, `model` TEXT)"
                 )
+            }
+        }
+
+        /** 39 → 40 (spec 22): scan counts on foods; a photo and a "How was it?" on recipes. */
+        val MIGRATION_39_40 = object : Migration(39, 40) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE usda_foods ADD COLUMN scans INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE planned_meals ADD COLUMN photoPath TEXT")
+                db.execSQL("ALTER TABLE planned_meals ADD COLUMN rating TEXT")
             }
         }
     }

@@ -30,5 +30,7 @@ data class UsdaFoodEntity(
      * or the built-in "Drinks" rows. False just means "not known": [com.fitpal.app.domain.Drinks]
      * still judges the name. Kept on the row so a cached scan of a bottle of water stays a drink.
      */
-    val isDrink: Boolean = false
+    val isDrink: Boolean = false,
+    /** How many people scanned it, from Open Food Facts; 0 = not known. The most scanned entry of a product is the one to trust. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val scans: Int = 0
 )

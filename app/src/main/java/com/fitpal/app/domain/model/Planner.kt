@@ -50,7 +50,9 @@ data class PlanRequest(
     /** null = any cuisine. */
     val cuisine: String? = null,
     val timeMinutes: Int = 30,
-    val servings: Int = 1
+    val servings: Int = 1,
+    /** How big this one meal should be, when the user set it on the form; null = worked out ([com.fitpal.app.domain.MealSize]). */
+    val kcal: Int? = null
 ) {
     /** The days this plan covers. */
     val days: List<LocalDate> get() = if (scope == PlanScope.WEEK) (0L until 7L).map { date.plusDays(it) } else listOf(date)
@@ -61,7 +63,7 @@ data class PlanRequest(
         .apply { budget?.let { put("budget", it.toDouble()) } }
         .put("budgetPer", budgetPer).put("feel", feel).put("feelPills", JSONArray(feelPills.toList()))
         .put("goal", goal.name).apply { cuisine?.let { put("cuisine", it) } }
-        .put("timeMinutes", timeMinutes).put("servings", servings)
+        .put("timeMinutes", timeMinutes).put("servings", servings).apply { kcal?.let { put("kcal", it) } }
         .toString()
 
     companion object {
@@ -87,7 +89,8 @@ data class PlanRequest(
                     goal = PlanGoal.entries.firstOrNull { it.name == o.optString("goal") } ?: PlanGoal.COACH,
                     cuisine = o.optString("cuisine").takeIf { it.isNotBlank() },
                     timeMinutes = o.optInt("timeMinutes", 30),
-                    servings = o.optInt("servings", 1).coerceIn(1, 8)
+                    servings = o.optInt("servings", 1).coerceIn(1, 8),
+                    kcal = o.optInt("kcal", 0).takeIf { it > 0 }
                 )
             }.getOrDefault(PlanRequest())
         }
@@ -95,7 +98,14 @@ data class PlanRequest(
 }
 
 /** One ingredient of a recipe, per serving the user eats, and whether they already have it. */
-data class RecipeIngredient(val ingredient: Ingredient, val have: Boolean)
+data class RecipeIngredient(
+    val ingredient: Ingredient,
+    val have: Boolean,
+    /** Its grams when the steps were written: what their amounts scale from ([com.fitpal.app.domain.RecipeAmounts]). */
+    val baseGrams: Float? = null,
+    /** Added by the user afterwards, so no step mentions it. */
+    val added: Boolean = false
+)
 
 /**
  * One step of a planned recipe (docs/redesign/14): its phase (prep / cook / serve), a short title,
@@ -108,10 +118,12 @@ data class RecipeStep(
     val title: String = "",
     val phase: String = "",
     val uses: List<String> = emptyList(),
-    val minutes: Int? = null
+    val minutes: Int? = null,
+    /** The tools this step needs ("Small pot"); empty = read from the text ([com.fitpal.app.domain.Kitchen]). */
+    val tools: List<String> = emptyList()
 ) {
     fun toJson(): JSONObject = JSONObject()
-        .put("text", text).put("title", title).put("phase", phase).put("uses", JSONArray(uses))
+        .put("text", text).put("title", title).put("phase", phase).put("uses", JSONArray(uses)).put("tools", JSONArray(tools))
         .apply { minutes?.let { put("minutes", it) } }
 
     companion object {
@@ -149,7 +161,10 @@ data class RecipeStep(
                         (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() }
                     }.orEmpty(),
                     minutes = (if (value.has("minutes")) value.optInt("minutes", 0) else value.optInt("timer", 0))
-                        .takeIf { it in 1..600 }
+                        .takeIf { it in 1..600 },
+                    tools = value.optJSONArray("tools")?.let { a ->
+                        (0 until a.length()).map { a.optString(it).trim().take(40) }.filter { it.isNotEmpty() }.map { it.replaceFirstChar { c -> c.uppercase() } }
+                    }.orEmpty()
                 )
             }
             else -> null
@@ -178,7 +193,13 @@ data class PlannedRecipe(
     val steps: List<RecipeStep> = emptyList(),
     val tips: List<String> = emptyList(),
     /** Allergies found in the ingredients by the code check (see `Allergens`) — blocks scheduling. */
-    val allergens: Set<String> = emptySet()
+    val allergens: Set<String> = emptySet(),
+    /** Ingredients the user took out; the steps still mention them, marked. */
+    val removed: List<String> = emptyList(),
+    /** Kcal per portion as FitPal planned it, before any edit; 0 = not known. The coach compares what was eaten with it. */
+    val plannedKcal: Float = 0f,
+    /** The steps' amounts are tied to the ingredients ([com.fitpal.app.domain.RecipeAmounts.bind]). */
+    val bound: Boolean = false
 ) {
     val kcal: Float get() = ingredients.sumOf { it.ingredient.calories.toDouble() }.toFloat()
     val protein: Float get() = ingredients.sumOf { it.ingredient.protein.toDouble() }.toFloat()

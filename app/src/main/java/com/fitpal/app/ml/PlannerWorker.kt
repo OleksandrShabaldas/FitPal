@@ -85,7 +85,9 @@ class PlannerWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
                 if (types.isEmpty()) continue
                 val dayLabel = if (day == LocalDate.now()) "today" else day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
                 progress(if (days.size > 1) "Planning $dayLabel…" else "Planning your ${if (types.size == 1) MealTypes.label(types.first()).lowercase() else "day"}…", lastSource)
-                val context = contextBuilder.build(request, day)
+                val context = contextBuilder.build(request, day, types)
+                val sizes = if (regenerating != null && request.scope.mealType != types.first()) contextBuilder.sizes(request.copy(kcal = null), day, types)
+                else contextBuilder.sizes(request, day, types)
 
                 // Online until it fails; then the user's choice (or on-device in the background) for the rest.
                 var raw: String? = null
@@ -116,8 +118,36 @@ class PlannerWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
                     }
                 }
 
-                val recipes = FoodJsonParser.parsePlan(raw!!, fallbackMealType = types.first(), dayOffset = i).meals
-                    .map { r -> r.copy(allergens = Allergens.found(r.ingredients.map { it.ingredient.name }, allergies)) }
+                var parsed = FoodJsonParser.parsePlan(raw!!, fallbackMealType = types.first(), dayOffset = i).meals
+                // The coach's own "too big" rule, before the recipe is shown (spec 22, bug 6): one lighter try online…
+                val (base, typical) = contextBuilder.sizeBasis()
+                fun heavy(r: com.fitpal.app.domain.model.PlannedRecipe): Boolean {
+                    val size = sizes[r.mealType] ?: return false
+                    val chosen = request.kcal != null && types.size == 1
+                    return r.kcal > size * 1.2f || (!chosen && com.fitpal.app.domain.MealSize.tooBig(r.kcal, base, typical))
+                }
+                val big = parsed.filter { heavy(it) }
+                if (big.isNotEmpty() && useOnline) {
+                    progress("Making it lighter…", lastSource)
+                    val note = "Your last try was too heavy (" + big.joinToString("; ") { "${it.name}: ${it.kcal.toInt()} kcal, must be about ${sizes[it.mealType]}" } + "). Plan lighter ones."
+                    try {
+                        val again = pipeline.planOnline(FoodPrompts.plannerOnline("$context\n\n$note", dayLabel, types, avoid), onModel = { }) { }
+                        FoodJsonParser.parsePlan(again, fallbackMealType = types.first(), dayOffset = i).meals.takeIf { it.size == parsed.size && it.count(::heavy) < big.size }?.let { parsed = it }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // The first answer still stands, scaled below.
+                    }
+                }
+                val recipes = parsed.map { com.fitpal.app.domain.RecipeAmounts.bind(it.copy(servings = request.servings)) }.map { r ->
+                    // …and what's still too heavy is served smaller: every ingredient in proportion (the steps follow).
+                    val size = sizes[r.mealType]
+                    val fitted = if (size == null || !heavy(r)) r else {
+                        val by = size / r.kcal
+                        r.copy(ingredients = r.ingredients.map { it.copy(ingredient = it.ingredient.withGrams(it.ingredient.grams * by)) })
+                    }
+                    fitted.copy(plannedKcal = fitted.kcal, allergens = Allergens.found(r.ingredients.map { it.ingredient.name }, allergies))
+                }
                 if (regenerating != null) {
                     recipes.firstOrNull()?.let { repo.replace(regenerating.id, it.copy(dayOffset = 0), lastSource); count++ }
                 } else if (recipes.isNotEmpty()) {

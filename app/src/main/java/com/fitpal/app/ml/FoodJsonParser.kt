@@ -327,6 +327,10 @@ object FoodJsonParser {
         return ParsedPlan(meals, shopping)
     }
 
+    /** The rewritten steps of a recipe; empty when the answer wasn't usable. */
+    fun parseSteps(raw: String): List<com.fitpal.app.domain.model.RecipeStep> =
+        com.fitpal.app.domain.model.RecipeStep.listFrom(extractJsonObject(raw)?.optJSONArray("steps"))
+
     private class DishGroup(val name: String, val items: List<String>, val also: List<String>, val choices: JSONArray?)
 
     fun parseInsights(raw: String): MealInsights {

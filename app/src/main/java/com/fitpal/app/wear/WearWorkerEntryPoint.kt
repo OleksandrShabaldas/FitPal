@@ -34,6 +34,7 @@ interface WearWorkerEntryPoint {
     fun settingsRepository(): SettingsRepository
     fun coachMemoryRepository(): com.fitpal.app.data.repository.CoachMemoryRepository
     fun habitRepository(): com.fitpal.app.data.repository.HabitRepository
+    fun plannerRepository(): com.fitpal.app.data.repository.PlannerRepository
     fun reviewGenerator(): com.fitpal.app.ml.ReviewGenerator
     fun appForegroundState(): AppForegroundState
     fun statsPublisher(): WearStatsPublisher

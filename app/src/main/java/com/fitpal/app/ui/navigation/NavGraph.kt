@@ -314,6 +314,7 @@ fun FitPalNavHost(
 
             composable(Screen.Collection.route) {
                 CollectionScreen(
+                    onOpenRecipe = { id, cook -> navController.navigate(Screen.PlannedMeal.buildRoute(id, cook)) },
                     onOpenFood = { foodId -> navController.navigate(Screen.GalleryFoodDetail.buildRoute(foodId)) },
                     onSwipeToAnalytics = neighbour(com.fitpal.app.domain.model.NavTab.COLLECTION, -1),
                     onSwipeToSettings = neighbour(com.fitpal.app.domain.model.NavTab.COLLECTION, +1)
@@ -325,7 +326,8 @@ fun FitPalNavHost(
                 com.fitpal.app.ui.screen.coach.CoachScreen(
                     onOpenReview = { period, key -> navController.navigate(Screen.AiReview.buildRoute(period, key)) },
                     onOpenPlan = { id -> navController.navigate(Screen.PlanResults.buildRoute(id)) },
-                    onOpenRecipe = { id -> navController.navigate(Screen.PlannedMeal.buildRoute(id)) },
+                    onOpenPlans = { navController.navigate(Screen.MyPlans.route) },
+                    onOpenRecipes = { navController.navigate(Screen.MyRecipes.route) },
                     onOpenFoodProfile = { navController.navigate(Screen.FoodProfile.route) },
                     onOpenMemory = { navController.navigate(Screen.CoachMemory.route) },
                     onOpenMenu = { id -> navController.navigate(Screen.MenuResult.buildRoute(id)) },
@@ -359,9 +361,28 @@ fun FitPalNavHost(
             }
             composable(
                 route = Screen.PlannedMeal.route,
-                arguments = listOf(navArgument(Screen.PlannedMeal.ARG_ID) { type = NavType.StringType })
-            ) {
-                com.fitpal.app.ui.screen.coach.RecipeScreen(onBack = safeBack, onLogged = safeBack)
+                arguments = listOf(
+                    navArgument(Screen.PlannedMeal.ARG_ID) { type = NavType.StringType },
+                    navArgument(Screen.PlannedMeal.ARG_COOK) { type = NavType.BoolType; defaultValue = false }
+                )
+            ) { entry ->
+                com.fitpal.app.ui.screen.coach.RecipeScreen(
+                    onBack = safeBack, onLogged = safeBack, startCooking = entry.arguments?.getBoolean(Screen.PlannedMeal.ARG_COOK) == true
+                )
+            }
+            composable(Screen.MyPlans.route) {
+                com.fitpal.app.ui.screen.coach.MyPlansScreen(
+                    onBack = safeBack,
+                    onOpen = { id -> navController.navigate(Screen.PlannedMeal.buildRoute(id)) },
+                    onOpenPlan = { id -> navController.navigate(Screen.PlanResults.buildRoute(id)) }
+                )
+            }
+            composable(Screen.MyRecipes.route) {
+                com.fitpal.app.ui.screen.coach.MyRecipesScreen(
+                    onBack = safeBack,
+                    onOpen = { id, cook -> navController.navigate(Screen.PlannedMeal.buildRoute(id, cook)) },
+                    onOpenIdeas = { navController.navigate(Screen.PlanResults.buildRoute(Screen.PlanResults.SAVED)) }
+                )
             }
 
             composable(Screen.AddFood.route) {
@@ -414,6 +435,7 @@ fun FitPalNavHost(
             composable(Screen.Gallery.route) {
                 CollectionScreen(
                     logMode = true,
+                    onOpenRecipe = { id, cook -> navController.navigate(Screen.PlannedMeal.buildRoute(id, cook)) },
                     onLogged = goHome,
                     onBack = safeBack,
                     onOpenFood = { foodId -> navController.navigate(Screen.GalleryFoodDetail.buildRoute(foodId)) }

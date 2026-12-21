@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SoupKitchen
 import androidx.compose.material.icons.filled.Tune
 import com.fitpal.app.ui.component.kit.FpAlertDialog
 import androidx.compose.material3.AssistChip
@@ -74,6 +75,7 @@ import com.fitpal.app.ui.component.CategorizedFoodList
 import com.fitpal.app.ui.component.GlassTopBar
 import com.fitpal.app.ui.component.GradientBackdrop
 import com.fitpal.app.ui.component.swipeNavigation
+import com.fitpal.app.ui.screen.coach.cookedRecipes
 import com.fitpal.app.ui.theme.Cream
 import com.fitpal.app.ui.theme.CreamMuted
 import com.fitpal.app.ui.theme.GoldLight
@@ -83,6 +85,7 @@ import java.io.File
 @Composable
 fun CollectionScreen(
     onOpenFood: (Long) -> Unit = {},
+    onOpenRecipe: (id: Long, cook: Boolean) -> Unit = { _, _ -> },
     onSwipeToAnalytics: () -> Unit = {},
     onSwipeToSettings: () -> Unit = {},
     /**
@@ -169,6 +172,7 @@ fun CollectionScreen(
                                 imageVector = when (tab) {
                                     CollectionTab.FOOD -> Icons.Default.Restaurant
                                     CollectionTab.EXERCISE -> Icons.Default.FitnessCenter
+                                    CollectionTab.RECIPES -> Icons.Default.SoupKitchen
                                 },
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
@@ -179,6 +183,23 @@ fun CollectionScreen(
             }
 
             when (selectedTab) {
+                CollectionTab.RECIPES -> {
+                    val recipesVm: com.fitpal.app.ui.screen.coach.MyRecipesViewModel = hiltViewModel()
+                    val cooked by recipesVm.cooked.collectAsStateWithLifecycle()
+                    var again by remember { mutableStateOf<com.fitpal.app.data.local.dao.CookedRecipe?>(null) }
+                    val list = cooked
+                    if (list != null && list.isEmpty()) EmptyState(
+                        message = "No recipes cooked yet", hint = "Cook and log a recipe from Coach and it's kept here"
+                    ) else LazyColumn(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (list != null) cookedRecipes(list, { onOpenRecipe(it, false) }, { onOpenRecipe(it, true) }) { again = it }
+                    }
+                    again?.let {
+                        com.fitpal.app.ui.screen.coach.LogAgainSheet(it, logDate, recipesVm, onDismiss = { again = null }, onLogged = { if (logMode) onLogged() })
+                    }
+                }
                 CollectionTab.FOOD -> {
                     OutlinedTextField(
                         value = searchQuery,

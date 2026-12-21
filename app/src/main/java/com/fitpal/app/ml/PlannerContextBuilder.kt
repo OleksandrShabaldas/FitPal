@@ -35,10 +35,12 @@ class PlannerContextBuilder @Inject constructor(
     private val reviews: AiReviewRepository,
     private val gallery: GalleryRepository,
     private val coachMemory: com.fitpal.app.data.repository.CoachMemoryRepository,
-    private val habits: com.fitpal.app.data.repository.HabitRepository
+    private val habits: com.fitpal.app.data.repository.HabitRepository,
+    private val planner: com.fitpal.app.data.repository.PlannerRepository,
+    private val overviews: dagger.Lazy<ReviewGenerator>
 ) {
     /** The facts block for planning [day] under [request]. */
-    suspend fun build(request: PlanRequest, day: LocalDate): String = buildString {
+    suspend fun build(request: PlanRequest, day: LocalDate, types: List<String> = listOfNotNull(request.scope.mealType)): String = buildString {
         val profile = settings.foodProfile.value
         appendLine("FOOD PROFILE (fact):")
         appendLine(profileLines(profile))
@@ -47,6 +49,9 @@ class PlannerContextBuilder @Inject constructor(
         appendLine(requestLines(request, profile))
         appendLine()
         appendLine(targetsBlock(day))
+        sizes(request, day, types).takeIf { it.isNotEmpty() }?.let { s ->
+            appendLine("- MEAL SIZE (hard rule, kcal for the ONE portion they eat, within 10%): " + s.entries.joinToString(", ") { "${it.key} about ${it.value} kcal" })
+        }
         appendLine()
         appendLine(rulesBlock())
         appendLine()
@@ -80,6 +85,28 @@ class PlannerContextBuilder @Inject constructor(
         memoryBlock()?.let { appendLine(); appendLine(it) }
         extra?.takeIf { it.isNotBlank() }?.let { appendLine(); appendLine(it) }
     }.trim()
+
+    /** What "too big" is measured against: the day's base target and their usual meal (as in the overviews). */
+    suspend fun sizeBasis(): Pair<Int, Float> {
+        val kg = weights.getLatest().first()?.weightKg ?: return 0 to 0f
+        val base = BmrCalculator.dailyTargets(settings.userProfile.value, kg, settings.dailyCalorieGoal.value, settings.macroSelection.value).calories
+        return base to overviews.get().typicalMealKcal(LocalDate.now().toString())
+    }
+
+    /** How big each meal of the plan should be (spec 22, bug 6): the user's own figure for a single meal, else worked out. */
+    suspend fun sizes(request: PlanRequest, day: LocalDate, types: List<String>): Map<String, Int> {
+        request.kcal?.let { if (types.size == 1) return mapOf(types.first() to it) }
+        val (base, typical) = sizeBasis()
+        if (base <= 0) return emptyMap()
+        val today = day == LocalDate.now()
+        val left = if (today) (kcalLeftToday() ?: base.toFloat()).roundToInt().coerceAtLeast(0) else base
+        val f = settings.fastingSchedule.value
+        val done = buildSet {
+            if (today) addAll(meals.getItemsWithTypeForDate(day.toString()).first().map { it.mealType })
+            if (f.enabled && f.eatStartMin >= 11 * 60) add(com.fitpal.app.domain.model.MealTypes.BREAKFAST)
+        }
+        return types.associateWith { com.fitpal.app.domain.MealSize.suggest(it, left, base, typical, done - it) }
+    }
 
     /** Calories left today with the Home ring's maths; null without a weight. */
     suspend fun kcalLeftToday(): Float? {
@@ -177,6 +204,11 @@ class PlannerContextBuilder @Inject constructor(
             if (favourites.isNotEmpty()) add("- Often: $favourites")
             if (recent.isNotEmpty()) add("- This past week: " + recent.joinToString(", ") + " (vary from these)")
             if (saved.isNotEmpty()) add("- Saved favourites: " + saved.joinToString(", "))
+            // "How was it?" after cooking one of FitPal's recipes (spec 22).
+            val cooked = runCatching { planner.cooked().first() }.getOrDefault(emptyList())
+            fun rated(r: String) = cooked.filter { it.meal.rating == r }.take(8).joinToString(", ") { it.meal.name }
+            rated(com.fitpal.app.data.local.entity.PlannedMealEntity.LOVED).takeIf { it.isNotEmpty() }?.let { add("- Loved these recipes of yours (plan more like them): $it") }
+            rated(com.fitpal.app.data.local.entity.PlannedMealEntity.NOT_AGAIN).takeIf { it.isNotEmpty() }?.let { add("- Said \"not again\" to (never plan these or close copies): $it") }
             if (size == 1) add("- Not much logged yet")
         }.joinToString("\n")
     }

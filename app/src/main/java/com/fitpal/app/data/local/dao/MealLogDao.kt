@@ -34,7 +34,9 @@ data class LoggedFoodRow(
     val timestamp: Long = 0L,
     val isDrink: Boolean = false,
     /** The meal was logged with "log anyway" during a fast. */
-    val loggedDuringFast: Boolean = false
+    val loggedDuringFast: Boolean = false,
+    /** The planned recipe this meal was cooked from, or null: the coach must know when a meal was its own idea. */
+    val plannedMealId: Long? = null
 )
 
 /** One representative logged food per distinct name (its latest version) + the day last logged. */
@@ -610,7 +612,7 @@ interface MealLogDao {
     @Query("""
         SELECT m.date AS date, i.name AS name, i.calories AS calories, m.mealType AS mealType,
                m.id AS mealLogId, m.context AS context, m.feelings AS feelings, m.timestamp AS timestamp,
-               i.isDrink AS isDrink, m.loggedDuringFast AS loggedDuringFast
+               i.isDrink AS isDrink, m.loggedDuringFast AS loggedDuringFast, m.plannedMealId AS plannedMealId
         FROM meal_log_items i JOIN meal_logs m ON i.mealLogId = m.id
         WHERE m.date BETWEEN :from AND :to
         ORDER BY m.date ASC, m.timestamp ASC, m.id ASC

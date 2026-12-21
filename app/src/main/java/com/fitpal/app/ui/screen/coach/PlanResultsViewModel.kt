@@ -64,12 +64,12 @@ class PlanResultsViewModel @Inject constructor(
 
     val shopping: StateFlow<List<ShoppingLine>> = combine(items, settings.shoppingChecked) { list, checked ->
         list.filter { it.entity.status == PlannedMealEntity.IDEA || it.entity.status == PlannedMealEntity.SCHEDULED }
-            .flatMap { it.recipe.ingredients }
-            .filter { !it.have }
-            .groupBy { it.ingredient.name.trim().lowercase() }
+            // For every portion each recipe is cooked for (spec 22, feature 3).
+            .flatMap { p -> p.recipe.ingredients.filter { !it.have }.map { it to it.ingredient.grams * p.recipe.servings } }
+            .groupBy { it.first.ingredient.name.trim().lowercase() }
             .map { (_, same) ->
-                val name = same.first().ingredient.name.trim()
-                ShoppingLine(name, same.sumOf { it.ingredient.grams.toDouble() }.toFloat(), "$requestId|$name" in checked)
+                val name = same.first().first.ingredient.name.trim()
+                ShoppingLine(name, same.sumOf { it.second.toDouble() }.toFloat(), "$requestId|$name" in checked)
             }
             .sortedBy { it.checked }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -95,7 +95,7 @@ class PlanResultsViewModel @Inject constructor(
 
     /** Make one meal again, keeping the rest — they're sent along so it isn't repeated. */
     fun regenerate(item: PlannedItem) {
-        val request = PlanRequest.fromJson(settings.lastPlanRequest)
+        val request = PlanRequest.fromJson(settings.lastPlanRequest).copy(servings = item.recipe.servings)
         val others = items.value.filter { it.entity.id != item.entity.id }.map { it.entity.name } + item.entity.name
         jobs.regenerate(item.entity.requestId, item.entity.id, request, others)
     }

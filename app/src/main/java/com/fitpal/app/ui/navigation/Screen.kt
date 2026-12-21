@@ -59,10 +59,14 @@ sealed class Screen(val route: String) {
         fun buildRoute(requestId: String): String = "plan_results/$requestId"
     }
     /** A planned meal's recipe — read, adjust the ingredients, cook, log. */
-    data object PlannedMeal : Screen("planned_meal/{id}") {
+    data object PlannedMeal : Screen("planned_meal/{id}?cook={cook}") {
         const val ARG_ID = "id"
-        fun buildRoute(id: Long): String = "planned_meal/$id"
+        const val ARG_COOK = "cook"
+        /** [cook] opens it in cooking mode ("Cook again"). */
+        fun buildRoute(id: Long, cook: Boolean = false): String = "planned_meal/$id" + if (cook) "?cook=true" else ""
     }
+    data object MyPlans : Screen("my_plans")
+    data object MyRecipes : Screen("my_recipes")
     /** "The Trail" — the motivation game (see GAME_DESIGN.md). Replaced the old garden. */
     data object Trail : Screen("trail")
     data object Settings : Screen("settings")

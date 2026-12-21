@@ -148,6 +148,15 @@ class InsightsWorker(
                 appendLine("WHAT YOU KNOW ABOUT THIS PERSON (background, so the tip fits their life; never quote it back):")
                 appendLine(com.fitpal.app.domain.model.CoachMemoryParser.promptBlock(memory, withIds = false))
             }
+            // FitPal planned this meal itself: the note must not blame them for eating it (spec 22, bug 6).
+            meal.plannedMealId?.let { pid -> runCatching { entry.plannerRepository().get(pid) }.getOrNull() }?.let { p ->
+                val plan = com.fitpal.app.data.local.MealJson.decodeRecipe(p.recipeJson)?.let { r -> r.plannedKcal.takeIf { it > 0f } ?: r.kcal } ?: p.kcalPerServing
+                if (kotlin.math.abs(mealKcal - plan) <= maxOf(40f, plan * 0.10f)) {
+                    appendLine("YOU PLANNED THIS MEAL for them and they ate it as planned: NEVER criticise its size, content or timing. Say one encouraging or practical thing, or nothing.")
+                } else {
+                    appendLine("YOU PLANNED THIS MEAL at ${plan.roundToInt()} kcal; they ate ${mealKcal.roundToInt()} kcal. You may comment on that DIFFERENCE only, never on the meal you chose.")
+                }
+            }
             // What the overviews keep raising (2.19, spec 19 §9): the note mustn't lecture on it again.
             runCatching {
                 com.fitpal.app.domain.CoachTopics.shortBlock(entry.reviewGenerator().coachTopics("daily", meal.date, meal.date, null))

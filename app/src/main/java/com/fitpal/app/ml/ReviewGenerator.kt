@@ -53,7 +53,8 @@ class ReviewGenerator @Inject constructor(
     private val nutritionAnalytics: NutritionAnalytics,
     private val pipeline: FoodAnalysisPipeline,
     private val modelManager: ModelManager,
-    private val habits: com.fitpal.app.data.repository.HabitRepository
+    private val habits: com.fitpal.app.data.repository.HabitRepository,
+    private val planner: com.fitpal.app.data.repository.PlannerRepository
 ) {
     private val isoFormat = DateTimeFormatter.ISO_LOCAL_DATE
 
@@ -81,13 +82,15 @@ class ReviewGenerator @Inject constructor(
             // category, the user's situation tag ([Restaurant]/[Family meal]/…) and whether it fell in
             // their fast — the context the coach reasons from.
             val meals = coachMeals(mealRepository.getLoggedFoodsInRange(from, to))
+            val planned = plannedFacts(meals)
             val schedule = settingsRepository.fastingSchedule.value
             val grace = settingsRepository.fastingGrace.value.keys
             val foodLog = meals.groupBy { it.date }.entries.joinToString("\n") { (date, dayMeals) ->
                 "$date — " + dayMeals.joinToString("; ") { m ->
                     val ctx = m.context?.let { " [$it]" } ?: ""
                     val fast = if (breaksFast(m, schedule, grace)) " [eaten during their fast]" else ""
-                    "${clock(m.minute)} ${m.typeLabel}$ctx, ${m.kcal.roundToInt()} kcal$fast: " +
+                    val own = planned[m.mealLogId]?.let { " [YOUR OWN PLAN: ${it.note}]" } ?: ""
+                    "${clock(m.minute)} ${m.typeLabel}$ctx, ${m.kcal.roundToInt()} kcal$fast$own: " +
                         m.items.joinToString(", ") { "${it.name} (${it.calories.toInt()} kcal)" }
                 }
             }
@@ -130,7 +133,12 @@ class ReviewGenerator @Inject constructor(
                     (it.status ?: com.fitpal.app.domain.model.WorkStatus.TRYING) in
                     setOf(com.fitpal.app.domain.model.WorkStatus.TRYING, com.fitpal.app.domain.model.WorkStatus.NOT_HELPING)
             }
-            val askHabit = activeHabit == null && working && runCatching { habits.canPropose() }.getOrDefault(false)
+            // While a habit runs, another is suggested only for a strong pattern: the coach has raised it 3+ times and it
+            // isn't moving (spec 22, bug 5) — and [HabitRepository.canPropose] keeps those a week or more apart.
+            val strong = activeHabit != null && runCatching {
+                coachTopics(period, key, to, targets).any { it.times >= com.fitpal.app.domain.CoachTopics.FAILED_AFTER && it.verdict == com.fitpal.app.domain.CoachTopics.Verdict.NOT_MOVING }
+            }.getOrDefault(false)
+            val askHabit = working && !askGraduation && runCatching { habits.canPropose(strong) }.getOrDefault(false)
             val extraContext = baseContext + habitContext(activeHabit, askGraduation, askHabit)
 
             val (rawReview, source) = pipeline.generateNutritionReviewWithSource(
@@ -255,6 +263,7 @@ class ReviewGenerator @Inject constructor(
             appendLine()
             appendLine(dayAndFastingBlock(meals, schedule, grace, from, to))
             appendLine()
+            plannedBlock(meals)?.let { appendLine(it); appendLine() }
             if (activityLines.isNotBlank()) {
                 appendLine("ACTIVITY & CALORIES BURNED (per day — judge intake NET of this; a big step count is a real signal, not a footnote):")
                 appendLine(activityLines)
@@ -345,7 +354,11 @@ class ReviewGenerator @Inject constructor(
             val ended = runCatching { habits.recentlyEnded() }.getOrDefault(emptyList())
             appendLine()
             appendLine(
-                "NEW HABIT: they have no habit to practise right now. From WHAT WE'RE WORKING ON, turn the most useful line into " +
+                (if (active == null) "NEW HABIT: they have no habit to practise right now. "
+                else "A SECOND HABIT, only if it's a really strong one: they're already practising \"${active.text}\". Propose another ONLY for a " +
+                    "clearly different pattern that keeps hurting their goal and that one small habit would really change; it waits until this " +
+                    "one is done. If you're not sure, write no HABIT line at all. ") +
+                    "From WHAT WE'RE WORKING ON, turn the most useful line into " +
                     "ONE small if-then habit they can do in the moment (a concrete trigger: \"When I serve dinner, I…\"). On its own " +
                     "line, just BEFORE the MEMORY line (or last if there is none), write exactly HABIT: followed by one line of JSON: " +
                     "{\"text\":\"<the when-then, max 140 chars, in plain words>\",\"short\":\"<2-4 words, e.g. half first>\"," +
@@ -449,7 +462,9 @@ class ReviewGenerator @Inject constructor(
         val kcal: Float,
         val items: List<LoggedFoodRow>,
         val drinkOnly: Boolean,
-        val loggedDuringFast: Boolean
+        val loggedDuringFast: Boolean,
+        val mealLogId: Long = 0,
+        val plannedMealId: Long? = null
     ) {
         val minute: Int get() = minuteOfDay(timestamp)
         val typeLabel: String get() = type.replaceFirstChar { it.uppercase() }
@@ -472,10 +487,44 @@ class ReviewGenerator @Inject constructor(
                     kcal = items.sumOf { it.calories.toDouble() }.toFloat(),
                     items = items,
                     drinkOnly = items.all { it.isDrink },
-                    loggedDuringFast = items.any { it.loggedDuringFast }
+                    loggedDuringFast = items.any { it.loggedDuringFast },
+                    mealLogId = head.mealLogId,
+                    plannedMealId = head.plannedMealId
                 )
             }
             .sortedWith(compareBy({ it.date }, { it.timestamp }))
+
+    /** What to say about a meal cooked from FitPal's own plan: as planned, or how it differs. */
+    private class PlannedFact(val asPlanned: Boolean, val note: String)
+
+    private suspend fun plannedFacts(meals: List<CoachMeal>): Map<Long, PlannedFact> = meals.mapNotNull { m ->
+        val r = m.plannedMealId?.let { runCatching { planner.get(it) }.getOrNull() }
+            ?.let { com.fitpal.app.data.local.MealJson.decodeRecipe(it.recipeJson) } ?: return@mapNotNull null
+        val kcal = r.plannedKcal.takeIf { it > 0f } ?: r.kcal
+        val same = kcal <= 0f || kotlin.math.abs(m.kcal - kcal) <= maxOf(40f, 0.10f * kcal)
+        m.mealLogId to PlannedFact(
+            same,
+            if (same) "you planned this meal and they ate it as planned"
+            else "you planned ${kcal.roundToInt()} kcal, they ate ${m.kcal.roundToInt()} kcal"
+        )
+    }.toMap()
+
+    /** The rule about meals FitPal planned (spec 22, bug 6): the coach owns its own idea, and talks only about a difference. */
+    private suspend fun plannedBlock(meals: List<CoachMeal>): String? {
+        val planned = plannedFacts(meals)
+        if (planned.isEmpty()) return null
+        return buildString {
+            appendLine("MEALS YOU PLANNED FOR THEM (fact; you and FitPal's meal planner are the same coach):")
+            meals.filter { it.mealLogId in planned }.forEach { m ->
+                appendLine("- ${dayLabel(m.date)}, ${m.typeLabel.lowercase()}: ${m.items.first().name}: ${planned.getValue(m.mealLogId).note}")
+            }
+            append(
+                "- NEVER criticise them for eating what you planned: not its size, its sweetness, its protein or its timing. If such a meal was " +
+                    "too heavy or short of something, say it was YOUR plan and that you'll plan it better next time, in one sentence, and don't " +
+                    "make it the FOCUS, the WATCH or the QUESTION. Where they ate more or changed it, you may talk about that DIFFERENCE only."
+            )
+        }
+    }
 
     /**
      * Whether [meal] broke the fast — the same rules as Analytics and the Fasting page: a drink log the
@@ -559,6 +608,7 @@ class ReviewGenerator @Inject constructor(
         val base = targets?.calories ?: 0
         val bed = settingsRepository.bedMinutes.value
         val typical = typicalMealKcal(to)
+        val planned = plannedFacts(meals)
 
         class Moment(val weight: Float, val text: String)
         val moments = mutableListOf<Moment>()
@@ -576,8 +626,9 @@ class ReviewGenerator @Inject constructor(
                 var weight = 0f
                 if (base > 0) {
                     val share = m.kcal / base
-                    val bigVsUsual = typical > 0f && m.kcal >= typical * BIG_VS_TYPICAL
-                    if (share >= BIG_SHARE || (share >= BIG_SHARE_IF_UNUSUAL && bigVsUsual)) {
+                    val bigVsUsual = typical > 0f && m.kcal >= typical * com.fitpal.app.domain.MealSize.BIG_VS_TYPICAL
+                    // A meal eaten as FitPal planned it is FitPal's doing, never something they did.
+                    if (planned[m.mealLogId]?.asPlanned != true && com.fitpal.app.domain.MealSize.tooBig(m.kcal, base, typical)) {
                         flags += "${(share * 100).roundToInt()}% of the day's base target in one meal" +
                             if (bigVsUsual) " (about ${"%.1f".format(m.kcal / typical)}× their usual meal)" else ""
                         weight += m.kcal
@@ -649,7 +700,7 @@ class ReviewGenerator @Inject constructor(
     }
 
     /** The median kcal of a real meal over the 30 days up to [to] — what "bigger than usual" is measured against. */
-    private suspend fun typicalMealKcal(to: String): Float = runCatching {
+    internal suspend fun typicalMealKcal(to: String): Float = runCatching {
         val from = LocalDate.parse(to).minusDays(30).toString()
         val sizes = coachMeals(mealRepository.getLoggedFoodsInRange(from, to))
             .filter { !it.drinkOnly && it.kcal >= MIN_MEAL_KCAL }.map { it.kcal }.sorted()
@@ -938,11 +989,6 @@ class ReviewGenerator @Inject constructor(
         // ---- What stood out ----
         /** Smaller than this isn't a meal worth flagging (a coffee, a piece of fruit). */
         const val MIN_MEAL_KCAL = 150f
-        /** One meal this share of the base calorie target is notable on its own… */
-        const val BIG_SHARE = 0.6f
-        /** …and from this share when it's also well above their usual meal. */
-        const val BIG_SHARE_IF_UNUSUAL = 0.4f
-        const val BIG_VS_TYPICAL = 1.5f
         /** With no calorie target set, a meal this big is flagged. */
         const val BIG_MEAL_NO_TARGET = 1200f
         /** A day this far over its budget (share of the budget) is flagged. */

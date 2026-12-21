@@ -3,6 +3,7 @@ package com.fitpal.app.data.repository
 import com.fitpal.app.data.local.dao.NutritionDao
 import com.fitpal.app.data.local.entity.UsdaFoodEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -45,15 +46,30 @@ class BarcodeRepository @Inject constructor(
         withContext(Dispatchers.IO) {
             val q = query.trim()
             if (q.length < 2) return@withContext emptyList()
-            val url = "https://world.openfoodfacts.org/cgi/search.pl" +
-                "?search_terms=${URLEncoder.encode(q, "UTF-8")}" +
-                "&search_simple=1&action=process&json=1&page_size=$limit" +
-                "&fields=$PRODUCT_FIELDS"
-            val body = httpGet(url, retries = 0) ?: return@withContext emptyList()
-            val results = parseProductsArray(body)
+            // The newer search service (spec 22, bug 4): the closest names and the most scanned ones, side by side.
+            suspend fun ask(text: String, popular: Boolean, size: Int) = httpGetQuick(
+                "https://search.openfoodfacts.org/search?q=${URLEncoder.encode(text, "UTF-8")}&page_size=$size" +
+                    (if (popular) "&sort_by=-unique_scans_n" else "") + "&fields=$PRODUCT_FIELDS"
+            )?.let { parseProductsArray(it, "hits") }.orEmpty()
+            val (closest, popular) = kotlinx.coroutines.coroutineScope {
+                val a = async { ask(q, popular = false, size = limit) }
+                val b = async { ask(q, popular = true, size = limit * 3) }
+                a.await() to b.await()
+            }
+            // "cocacola" as one word: the products it finds name the brand "Coca-Cola", so ask for that as well.
+            val split = splitSpelling(q, closest + popular)
+            val results = (closest + popular + (split?.let { ask(it, popular = true, size = limit * 3) }.orEmpty())).distinctBy { it.fdcId }
             if (results.isNotEmpty()) runCatching { nutritionDao.insertAll(results) }
             results
         }
+
+    /** The two-word spelling the found products use for a query typed as one word, or null. */
+    private fun splitSpelling(query: String, found: List<UsdaFoodEntity>): String? {
+        val one = FoodResults.fold(query).trim()
+        if (one.length < 6 || !one.all { it.isLetterOrDigit() }) return null
+        val pairs = found.flatMap { f -> FoodResults.fold(f.description).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }.zipWithNext() }
+        return pairs.firstOrNull { (a, b) -> a + b == one }?.let { (a, b) -> "$a $b" }
+    }
 
     /** Result of one country page: the products, plus whether the request actually succeeded. */
     data class CountryPage(val products: List<UsdaFoodEntity>, val ok: Boolean)
@@ -72,8 +88,8 @@ class BarcodeRepository @Inject constructor(
             CountryPage(parseProductsArray(body), ok = true)
         }
 
-    private fun parseProductsArray(body: String): List<UsdaFoodEntity> = runCatching {
-        val arr = JSONObject(body).optJSONArray("products") ?: return@runCatching emptyList()
+    private fun parseProductsArray(body: String, key: String = "products"): List<UsdaFoodEntity> = runCatching {
+        val arr = JSONObject(body).optJSONArray(key) ?: return@runCatching emptyList()
         (0 until arr.length()).mapNotNull { i ->
             val product = arr.optJSONObject(i) ?: return@mapNotNull null
             val code = product.optString("code").ifBlank { return@mapNotNull null }
@@ -91,13 +107,16 @@ class BarcodeRepository @Inject constructor(
      * GET as text. Retries transient 5xx/timeouts up to [retries] times (back-off); never
      * retries a 4xx (e.g. "product not found"). Returns null on failure.
      */
-    private suspend fun httpGet(url: String, retries: Int = 2): String? {
+    /** For typing: one try, a few seconds at most. */
+    private suspend fun httpGetQuick(url: String): String? = httpGet(url, retries = 0, timeoutMs = 5_000)
+
+    private suspend fun httpGet(url: String, retries: Int = 2, timeoutMs: Int = 12_000): String? {
         repeat(retries + 1) { attempt ->
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 12_000
-                    readTimeout = 12_000
+                    connectTimeout = timeoutMs
+                    readTimeout = timeoutMs
                     instanceFollowRedirects = true
                     setRequestProperty("User-Agent", "FitPal/0.1 (Android)")
                 }
@@ -123,7 +142,8 @@ class BarcodeRepository @Inject constructor(
         val nutriments = product.optJSONObject("nutriments") ?: return null
 
         val rawName = product.optString("product_name").trim()
-        val brand = product.optString("brands").trim().substringBefore(",").trim()
+        // A list in the new search ("xx:coca-cola"), a comma-separated string elsewhere.
+        val brand = (product.optJSONArray("brands")?.optString(0)?.substringAfter(":") ?: product.optString("brands")).trim().substringBefore(",").trim()
         val name = when {
             rawName.isNotEmpty() && brand.isNotEmpty() -> "$rawName ($brand)"
             rawName.isNotEmpty() -> rawName
@@ -159,7 +179,8 @@ class BarcodeRepository @Inject constructor(
             commonServingGrams = serving,
             foodCategory = "Open Food Facts",
             fiberPer100g = com.fitpal.app.data.NutritionImporter.fiberWithinCarbs(fiber, carbs),
-            isDrink = drink
+            isDrink = drink,
+            scans = product.optInt("unique_scans_n", 0).coerceAtLeast(0)
         )
     }
 
@@ -179,7 +200,7 @@ class BarcodeRepository @Inject constructor(
 
     private companion object {
         const val PRODUCT_FIELDS =
-            "code,product_name,brands,nutriments,serving_quantity,categories_tags,quantity,product_quantity_unit"
+            "code,product_name,brands,nutriments,serving_quantity,categories_tags,quantity,product_quantity_unit,unique_scans_n"
         val BEVERAGE_TAGS = setOf(
             "en:beverages", "en:drinks", "en:waters", "en:carbonated-drinks", "en:sodas", "en:juices",
             "en:fruit-juices", "en:energy-drinks", "en:coffees", "en:teas", "en:milks", "en:plant-based-milks",

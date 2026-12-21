@@ -27,7 +27,9 @@ class DesignRulesTest {
     fun floatingControlsUseTheFullFrost() {
         val flow = source("component/MealFlow.kt")
         for (name in listOf("MealTypePills", "LogBar")) {
-            assertFalse("$name must float on glass(), not glassSoft()", body(flow, name).contains("glassSoft"))
+            assertFalse("$name must not float on glassSoft()", body(flow, name).contains("glassSoft"))
+            // Glow's glass() is only a tint; floating controls need the real blur (21 Dec 2026, bug 3).
+            assertTrue("$name must float on floatingFrost()", body(flow, name).contains("floatingFrost("))
         }
     }
 

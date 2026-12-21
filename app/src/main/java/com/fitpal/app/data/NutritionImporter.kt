@@ -324,6 +324,7 @@ class NutritionImporter @Inject constructor(
             val iFat = col("fat_100g", "fat")
             val iCarb = col("carbs_100g", "carbohydrates_100g", "carbs")
             val iFib = col("fiber_100g", "fibre_100g", "fiber", "fibre")
+            val iScans = col("scans", "unique_scans_n")
             val iServ = col("serving_g", "serving_quantity", "serving")
             if (iName < 0 || (iKcal < 0 && iKj < 0)) {
                 throw IOException("CSV needs at least a name and a kcal column")
@@ -348,7 +349,7 @@ class NutritionImporter @Inject constructor(
                 val serving = if (iServ >= 0) cols.getOrNull(iServ)?.toFloatOrNull()?.takeIf { it > 0f } else null
                 // Same id scheme as barcode scans, so a scan of an imported product resolves offline.
                 val id = if (code.isNotEmpty()) ("off:$code").hashCode() else (name + kcal).hashCode()
-                batch.add(UsdaFoodEntity(id, name, kcal, pro, fat, carb, serving, "Open Food Facts", fiberWithinCarbs(fib, carb)))
+                batch.add(UsdaFoodEntity(id, name, kcal, pro, fat, carb, serving, "Open Food Facts", fiberWithinCarbs(fib, carb), scans = if (iScans >= 0) cols.getOrNull(iScans)?.toFloatOrNull()?.toInt() ?: 0 else 0))
                 if (batch.size >= BATCH_SIZE) {
                     nutritionDao.insertAllBlocking(batch)
                     inserted += batch.size

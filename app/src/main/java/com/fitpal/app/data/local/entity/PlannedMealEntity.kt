@@ -29,7 +29,11 @@ data class PlannedMealEntity(
     /** Which AI made it — engine and exact model in separate columns, like the other AI rows. */
     val aiSource: String? = null,
     val aiModel: String? = null,
-    val loggedMealLogId: Long? = null
+    val loggedMealLogId: Long? = null,
+    /** The user's own photo of the cooked meal (a file in the app's storage). */
+    val photoPath: String? = null,
+    /** "How was it?": LOVED / OK / NOT_AGAIN, null = not said. The planner reads it. */
+    val rating: String? = null
 ) {
     companion object {
         const val IDEA = "IDEA"
@@ -37,5 +41,9 @@ data class PlannedMealEntity(
         const val SCHEDULED = "SCHEDULED"
         const val LOGGED = "LOGGED"
         const val DISMISSED = "DISMISSED"
+
+        const val LOVED = "LOVED"
+        const val FINE = "OK"
+        const val NOT_AGAIN = "NOT_AGAIN"
     }
 }

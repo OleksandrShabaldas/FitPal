@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.fitpal.app.ui.theme.Cream
 import com.fitpal.app.ui.theme.CreamMuted
 import com.fitpal.app.ui.theme.LookState
@@ -147,7 +148,11 @@ private fun MaterialSegmented(labels: List<String>, selectedIndex: Int, onSelect
                 shape = SegmentedButtonDefaults.itemShape(index = i, count = labels.size),
                 icon = { if (labels.size <= 3) SegmentedButtonDefaults.Icon(selected) }
             ) {
-                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Four or more share the width: a size smaller, so "Ingredients" isn't cut.
+                Text(
+                    label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = if (labels.size > 3) MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp) else MaterialTheme.typography.labelLarge
+                )
             }
         }
     }

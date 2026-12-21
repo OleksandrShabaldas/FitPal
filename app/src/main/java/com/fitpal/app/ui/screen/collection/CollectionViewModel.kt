@@ -283,5 +283,7 @@ class CollectionViewModel @Inject constructor(
 
 enum class CollectionTab(val label: String) {
     FOOD("Food"),
-    EXERCISE("Exercise")
+    EXERCISE("Exercise"),
+    /** Every recipe you've cooked (spec 22), the same list as Coach → My recipes. */
+    RECIPES("Recipes")
 }
