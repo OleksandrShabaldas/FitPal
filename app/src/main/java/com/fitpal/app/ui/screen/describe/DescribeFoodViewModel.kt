@@ -1,5 +1,7 @@
 package com.fitpal.app.ui.screen.describe
 
+import com.fitpal.app.domain.model.namedLike
+import com.fitpal.app.domain.model.combine
 import com.fitpal.app.domain.model.withServings
 import com.fitpal.app.domain.model.withWaterTotal
 import com.fitpal.app.domain.model.withChoice
@@ -66,7 +68,9 @@ data class DescribeFoodUiState(
     /** The whole meal's name, if the user gave it one before logging (written by logMeal). */
     val mealName: String? = null,
     /** The dish an "Edit with AI" correction is being worked out for (null when none). */
-    val aiEditingFoodIndex: Int? = null
+    val aiEditingFoodIndex: Int? = null,
+    /** One-shot after "Combine with…": the dishes as they were, for the Undo bar; then cleared. */
+    val combinedFrom: List<DetectedFood>? = null
 ) {
     val totalCalories: Float get() = foods.sumOf { it.totalCalories.toDouble() }.toFloat()
 
@@ -404,6 +408,16 @@ class DescribeFoodViewModel @Inject constructor(
             _uiState.update { it.copy(savedLabels = it.savedLabels + food.label) }
         }
     }
+
+    /** "Combine with…" (spec 23): the dishes [others] become part of [foodIndex]. */
+    fun combineFoods(foodIndex: Int, others: List<Int>) = _uiState.update { state ->
+        val joined = state.foods.combine(foodIndex, others) ?: return@update state
+        state.copy(foods = joined.namedLike(state.mealName), combinedFrom = state.foods)
+    }
+
+    fun undoCombine(before: List<DetectedFood>) = _uiState.update { it.copy(foods = before) }
+
+    fun clearCombined() = _uiState.update { it.copy(combinedFrom = null) }
 
     fun removeFood(foodIndex: Int) {
         _uiState.update { state ->

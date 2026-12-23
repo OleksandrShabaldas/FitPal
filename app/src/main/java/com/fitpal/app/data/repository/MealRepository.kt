@@ -227,7 +227,7 @@ class MealRepository @Inject constructor(
     fun getDailyWaterSplitRange(from: String, to: String): Flow<List<DailyWaterSplit>> =
         mealLogDao.getDailyWaterSplitRange(from, to)
 
-    /** Days (newest first) the user logged real food — for the streak / Trail. */
+    /** Days (newest first) the user logged real food — for the streak. */
     fun getLoggedDatesDesc(): Flow<List<String>> = mealLogDao.getLoggedDatesDesc()
 
     /** Recently logged distinct foods (newest first) — the Add screen's one-tap "Your usuals" row. */
@@ -892,6 +892,40 @@ class MealRepository @Inject constructor(
         parts[index] = part.asDrinkPart(drink)
         updateItemIngredients(itemId, parts)
     }
+
+    /**
+     * "Combine with…" on a logged meal (spec 23): the dishes [others] become part of [into] — every ingredient at its
+     * weight, the food limits still counting what they counted — under [name] (null = made from the parts). A health
+     * overview about one of the parts goes; the whole meal's own one, which every dish carries, stays. Returns the
+     * dishes as they were, for [restoreItems], or null when there was nothing to join.
+     */
+    suspend fun combineItems(into: Long, others: List<Long>, name: String? = null): List<MealLogItemEntity>? {
+        val base = mealLogDao.getItemById(into) ?: return null
+        val add = others.distinct().filter { it != into }.mapNotNull { mealLogDao.getItemById(it) }.filter { it.mealLogId == base.mealLogId }
+        if (add.isEmpty()) return null
+        val all = listOf(base) + add
+        val parts = all.map { item -> ingredientsForItem(item).ifEmpty { listOf(itemAsIngredient(item)) } }
+        val (kinds, counted) = com.fitpal.app.domain.model.combineRules(all.mapIndexed { i, item ->
+            com.fitpal.app.domain.model.RuledDish(DietaryRuleKind.tagsFromDb(item.ruleTags), DietaryTally.partsFromDb(item.ruleParts), parts[i].map { it.name })
+        })
+        val sameOverview = all.all { it.insightsJson == base.insightsJson }
+        mealLogDao.replaceItems(
+            save = base.copy(
+                name = name?.trim()?.takeIf { it.isNotEmpty() } ?: com.fitpal.app.domain.model.combinedName(all.map { it.name to it.calories }),
+                // It's not the saved food it may have come from any more.
+                galleryFoodId = null, servings = 1,
+                photoPath = all.firstNotNullOfOrNull { it.photoPath },
+                ruleTags = DietaryRuleKind.tagsToDb(kinds), ruleParts = DietaryTally.partsToDb(counted),
+                insightsJson = if (sameOverview) base.insightsJson else null,
+                insightsGeneratedAt = if (sameOverview) base.insightsGeneratedAt else 0L
+            ),
+            delete = add.map { it.id }
+        ) { updateItemIngredients(into, parts.flatten()) }
+        return all
+    }
+
+    /** Undo [combineItems]: the dishes back as they were. */
+    suspend fun restoreItems(items: List<MealLogItemEntity>) = mealLogDao.insertItems(items)
 
     /** Persist the meal-detail +/− "Amount" stepper so it survives reopening the entry. */
     suspend fun updateItemServings(itemId: Long, servings: Int) {

@@ -225,9 +225,13 @@ object Caffeine {
     /** Every list of drinks: least caffeine first, then by name. */
     val drinkOrder: Comparator<CaffeinePreset> = compareBy<CaffeinePreset> { it.mg }.thenBy { it.label.lowercase() }
 
+    /** Added to everyone's list once (spec 23). About 9.7 mg per 100 ml, like regular Coke; Diet Coke has more. */
+    val COLA_ZERO = CaffeinePreset("Cola Zero", "330 ml can", 32, ml = 330, kcal = 0f, proteinG = 0f, fatG = 0f, carbsG = 0f)
+
     /** The drinks a new install starts with (Settings → Caffeine → Your drinks). Rough, well-known figures. */
     val DEFAULT_DRINKS: List<CaffeinePreset> = listOf(
         CaffeinePreset("Green tea", "250 ml", 28, ml = 250, kcal = 2f, proteinG = 0f, fatG = 0f, carbsG = 0f),
+        COLA_ZERO,
         CaffeinePreset("Black tea", "250 ml", 47, ml = 250, kcal = 2f, proteinG = 0f, fatG = 0f, carbsG = 0.5f),
         CaffeinePreset("Espresso", "single shot", 63, ml = 30, kcal = 3f, proteinG = 0.1f, fatG = 0.2f, carbsG = 0.5f),
         CaffeinePreset("Latte / cappuccino", "1 shot", 63, ml = 250, kcal = 130f, proteinG = 7f, fatG = 5f, carbsG = 11f),
@@ -259,7 +263,8 @@ object Caffeine {
     fun quickDrinks(drinks: List<CaffeinePreset>, starred: List<String>): List<CaffeinePreset> {
         val sorted = drinks.sortedWith(drinkOrder)
         val picked = sorted.filter { d -> starred.any { it.equals(d.label, ignoreCase = true) } }.take(QUICK_DRINK_COUNT)
-        val fill = sorted.filterNot { it in picked }.take(QUICK_DRINK_COUNT - picked.size)
+        // Cola Zero fills a gap last: it was added to everyone's list, so it shouldn't move what the card shows (spec 23).
+        val fill = sorted.filterNot { it in picked }.sortedBy { it.label == COLA_ZERO.label }.take(QUICK_DRINK_COUNT - picked.size)
         return (picked + fill).sortedWith(drinkOrder)
     }
 
@@ -399,7 +404,8 @@ object Caffeine {
         listOf("iced tea", "ice tea") to 8f,
         listOf("black tea", "earl grey", "english breakfast", "assam", "darjeeling", "tea", "čaj", "чай") to 20f,
         listOf("mountain dew") to 15f,
-        listOf("diet coke", "coca-cola light", "coke light", "pepsi max", "coke zero", "coca-cola zero") to 13f,
+        listOf("cola zero", "coke zero", "cocacola zero") to 9.7f,
+        listOf("diet coke", "coca-cola light", "coke light", "pepsi max") to 13f,
         listOf("kofola", "dr pepper", "cola", "coca-cola", "coke", "pepsi") to 10f
     )
 }

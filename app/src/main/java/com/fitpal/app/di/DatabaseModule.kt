@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.room.Room
 import com.fitpal.app.data.local.FitPalDatabase
 import com.fitpal.app.data.local.dao.AiReviewDao
-import com.fitpal.app.data.local.dao.ChallengeDao
 import com.fitpal.app.data.local.dao.ContextNoteDao
 import com.fitpal.app.data.local.dao.ExerciseDao
 import com.fitpal.app.data.local.dao.FoodExtrasDao
@@ -13,7 +12,6 @@ import com.fitpal.app.data.local.dao.InsightsCacheDao
 import com.fitpal.app.data.local.dao.MealLogDao
 import com.fitpal.app.data.local.dao.NutritionDao
 import com.fitpal.app.data.local.dao.StepDao
-import com.fitpal.app.data.local.dao.TrailDao
 import com.fitpal.app.data.local.dao.WeightDao
 import dagger.Module
 import dagger.Provides
@@ -73,7 +71,8 @@ object DatabaseModule {
                 FitPalDatabase.MIGRATION_36_37,
                 FitPalDatabase.MIGRATION_37_38,
                 FitPalDatabase.MIGRATION_38_39,
-                FitPalDatabase.MIGRATION_39_40
+                FitPalDatabase.MIGRATION_39_40,
+                FitPalDatabase.MIGRATION_40_41
             )
             .build()
         // TODO: When USDA database is ready, use .createFromAsset("usda_foods.db")
@@ -92,8 +91,6 @@ object DatabaseModule {
     @Provides
     fun providePlannedMealDao(db: FitPalDatabase): com.fitpal.app.data.local.dao.PlannedMealDao = db.plannedMealDao()
 
-    @Provides
-    fun provideChallengeDao(db: FitPalDatabase): ChallengeDao = db.challengeDao()
 
     @Provides
     fun provideContextNoteDao(db: FitPalDatabase): ContextNoteDao = db.contextNoteDao()
@@ -119,8 +116,6 @@ object DatabaseModule {
     @Provides
     fun provideStepDao(db: FitPalDatabase): StepDao = db.stepDao()
 
-    @Provides
-    fun provideTrailDao(db: FitPalDatabase): TrailDao = db.trailDao()
 
     @Provides
     fun provideWeightDao(db: FitPalDatabase): WeightDao = db.weightDao()

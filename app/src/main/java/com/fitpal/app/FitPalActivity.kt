@@ -77,16 +77,20 @@ class FitPalActivity : ComponentActivity() {
                 // The user's meal tags for every meal panel, and adding one from "+ New" (2.18, #4).
                 val tagSettings by settingsRepository.tagSettings.collectAsStateWithLifecycle()
                 val mealTags = remember(tagSettings) {
-                    com.fitpal.app.ui.component.MealTagLists(tagSettings) { name, feeling ->
-                        val now = settingsRepository.tagSettings.value
-                        if (now.canAdd(name)) {
-                            val item = com.fitpal.app.domain.model.TagItem(name.trim())
-                            settingsRepository.setTagSettings(
-                                if (feeling) now.copy(feelings = (now.feelings + item).take(com.fitpal.app.domain.model.TagSettings.MAX_PER_ROW))
-                                else now.copy(situation = (now.situation + item).take(com.fitpal.app.domain.model.TagSettings.MAX_PER_ROW))
-                            )
-                        }
-                    }
+                    com.fitpal.app.ui.component.MealTagLists(
+                        settings = tagSettings,
+                        add = { name, feeling ->
+                            val now = settingsRepository.tagSettings.value
+                            if (now.canAdd(name)) {
+                                val item = com.fitpal.app.domain.model.TagItem(com.fitpal.app.domain.model.TagSettings.clean(name))
+                                val max = com.fitpal.app.domain.model.TagSettings.MAX_PER_ROW
+                                settingsRepository.setTagSettings(
+                                    if (feeling) now.copy(feelings = (now.feelings + item).take(max)) else now.copy(situation = (now.situation + item).take(max))
+                                )
+                            }
+                        },
+                        addInside = { parent, name -> settingsRepository.setTagSettings(settingsRepository.tagSettings.value.withInside(parent, name)) }
+                    )
                 }
                 CompositionLocalProvider(
                     LocalAiModelSlots provides listOf(model1, model2, model3),
@@ -95,15 +99,11 @@ class FitPalActivity : ComponentActivity() {
                     LocalFastingBackdate provides fastingBackdate
                 ) {
                     val navConfig by settingsRepository.navConfig.collectAsStateWithLifecycle()
-                    val trailOn by settingsRepository.trailEnabled.collectAsStateWithLifecycle()
                     val coachOn by settingsRepository.coachEnabled.collectAsStateWithLifecycle()
                     FitPalNavHost(
                         // A feature's tab goes with the feature (Settings → Features), and comes back with it.
                         navConfig = navConfig.copy(
-                            tabs = navConfig.tabs.filter {
-                                (it != com.fitpal.app.domain.model.NavTab.TRAIL || trailOn) &&
-                                    (it != com.fitpal.app.domain.model.NavTab.COACH || coachOn)
-                            }
+                            tabs = navConfig.tabs.filter { it != com.fitpal.app.domain.model.NavTab.COACH || coachOn }
                         ),
                         pendingRoute = pendingRoute,
                         onPendingRouteHandled = { pendingRoute = null },

@@ -34,7 +34,7 @@ object Drinks {
         "tea", "čaj", "чай", "chai", "matcha latte", "iced tea", "ice tea", "kombucha", "yerba mate", "mate",
         "club-mate", "rooibos", "earl grey",
         // soft & energy drinks
-        "cola", "coca-cola", "coke", "pepsi", "kofola", "fanta", "sprite", "7up", "7-up", "mountain dew",
+        "cola", "coca-cola", "cocacola", "coke", "pepsi", "kofola", "fanta", "sprite", "7up", "7-up", "mountain dew",
         "dr pepper", "ginger ale", "ginger beer", "tonic", "soda", "lemonade", "limonáda", "limonada",
         "лимонад", "soft drink", "energy drink", "red bull", "monster", "rockstar", "celsius", "burn",
         "hell energy", "big shock", "semtex", "gatorade", "powerade", "isostar", "prime hydration",
@@ -99,7 +99,7 @@ object Drinks {
 
     /** Diet / zero drinks — 0 kcal whatever else their name says (checked before the sweet words). */
     private val dietDrinks = listOf(
-        "diet coke", "diet cola", "diet pepsi", "diet soda", "coke zero", "coca-cola zero", "coca-cola light", "coke light",
+        "diet coke", "diet cola", "diet pepsi", "diet soda", "coke zero", "cola zero", "cocacola zero", "cola light", "coca-cola light", "coke light",
         "pepsi max", "pepsi zero", "sprite zero", "fanta zero", "kofola zero", "zero sugar", "sugar free", "sugar-free",
         "no sugar", "bez cukru", "без цукру"
     )

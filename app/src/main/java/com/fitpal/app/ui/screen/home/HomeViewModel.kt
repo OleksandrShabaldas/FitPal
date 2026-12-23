@@ -8,12 +8,10 @@ import com.fitpal.app.data.local.dao.MealLogItemWithType
 import com.fitpal.app.data.local.entity.ExerciseEntryEntity
 import com.fitpal.app.data.local.entity.MealLogItemEntity
 import com.fitpal.app.data.local.entity.WeightEntryEntity
-import com.fitpal.app.data.repository.ChallengeRepository
 import com.fitpal.app.data.repository.ExerciseRepository
 import com.fitpal.app.data.repository.MealRepository
 import com.fitpal.app.data.repository.SettingsRepository
 import com.fitpal.app.data.repository.StepRepository
-import com.fitpal.app.data.repository.TrailRepository
 import com.fitpal.app.data.repository.WeightRepository
 import com.fitpal.app.domain.BmrCalculator
 import com.fitpal.app.domain.DailyTargets
@@ -64,8 +62,6 @@ class HomeViewModel @Inject constructor(
     private val mealLogContext: MealLogContext,
     private val settingsRepository: SettingsRepository,
     private val exerciseRepository: ExerciseRepository,
-    private val trailRepository: TrailRepository,
-    private val challengeRepository: ChallengeRepository,
     private val focusedDate: FocusedDate,
     private val appForeground: com.fitpal.app.ml.AppForegroundState,
     private val analyticsFocus: com.fitpal.app.domain.AnalyticsFocus,
@@ -252,10 +248,7 @@ class HomeViewModel @Inject constructor(
     /** The AI coach (Settings → Features): off hides the AI overview card. */
     val coachEnabled: StateFlow<Boolean> = settingsRepository.coachEnabled
 
-    /** The Trail is on (Settings → Features). Off: the streak stays, without the garden's badge. */
-    val trailEnabled: StateFlow<Boolean> = settingsRepository.trailEnabled
-
-    /** Ask Analytics to open at its Habits section (the streak's target while the Trail is off). */
+    /** Ask Analytics to open at its Habits section (the streak's target). */
     fun focusHabits() = analyticsFocus.request(com.fitpal.app.domain.model.ScreenWidgets.SECTION_HABITS)
 
     // ---- The gentle suggestion (docs/redesign/06): one optional feature the last two weeks point to ----
@@ -303,13 +296,6 @@ class HomeViewModel @Inject constructor(
     fun featureSetup(): com.fitpal.app.domain.model.FeatureSetup = featureSwitches.current()
     fun turnFeatureOn(feature: com.fitpal.app.domain.model.Feature, setup: com.fitpal.app.domain.model.FeatureSetup) =
         featureSwitches.turnOn(feature, setup)
-
-    /** True when the trail has growth waiting, an unfolded day, or a challenge to claim. */
-    val trailPending: StateFlow<Boolean> = combine(
-        trailRepository.hasPending(),
-        challengeRepository.claimableCount()
-    ) { pending, claimable -> pending || claimable > 0 }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     /** Editable quick-add water amounts (ml) for the Water widget. */
     val waterPresets: StateFlow<List<Int>> = settingsRepository.waterPresets

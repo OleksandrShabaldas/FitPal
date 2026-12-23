@@ -1,5 +1,6 @@
 package com.fitpal.app.ui.screen.coach
 
+import com.fitpal.app.domain.RecipeAmounts
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -406,8 +407,9 @@ private fun IngredientRow(r: PlannedRecipe, index: Int, onGrams: (Float) -> Unit
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(ri.ingredient.name, style = MaterialTheme.typography.bodyLarge, color = Cream, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            // The unit sits here rather than beside the weight, which is a field to type in on this tab.
             Text(
-                "${ri.ingredient.calories.roundToInt()} kcal" + (if (r.servings > 1) " a portion" else "") + if (ri.have) "" else " · to buy",
+                (RecipeAmounts.shown(ri, r).unit?.let { "$it · " } ?: "") + "${ri.ingredient.calories.roundToInt()} kcal" + (if (r.servings > 1) " a portion" else "") + if (ri.have) "" else " · to buy",
                 style = MaterialTheme.typography.labelMedium, color = if (ri.have) CreamMuted else GoldLight
             )
         }
@@ -415,7 +417,7 @@ private fun IngredientRow(r: PlannedRecipe, index: Int, onGrams: (Float) -> Unit
         androidx.compose.runtime.key(r.servings) {
             GramsField(
                 grams = ri.ingredient.grams * r.servings, onGramsChanged = { onGrams(it / r.servings) },
-                unit = if (ri.ingredient.isDrink) "ml" else "g", modifier = Modifier.width(104.dp)
+                unit = com.fitpal.app.domain.KitchenUnits.massUnit(ri.ingredient.name, ri.ingredient.isDrink), modifier = Modifier.width(104.dp)
             )
         }
         Icon(

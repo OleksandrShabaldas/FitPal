@@ -79,6 +79,16 @@ class GalleryFoodDetailViewModel @Inject constructor(
     val logDate: StateFlow<LocalDate> = _logDate
     fun setLogDate(date: LocalDate) { _logDate.value = date }
 
+    /** When it was eaten — "now" unless the user picks a time. */
+    private val eatenAtState = com.fitpal.app.domain.model.EatenAtState()
+    val eatenAt: StateFlow<com.fitpal.app.domain.model.EatenAt> = eatenAtState.value
+    fun pickEatenTime(time: java.time.LocalTime) = eatenAtState.pick(time)
+
+    /** The meal's tags ("Home", "Social > Birthday party"), as on every other logging page (spec 23). */
+    private val _tags = MutableStateFlow<Set<String>>(emptySet())
+    val tags: StateFlow<Set<String>> = _tags
+    fun toggleTag(tag: String) { _tags.value = com.fitpal.app.domain.model.MealContext.toggle(_tags.value, tag) }
+
     init { load() }
 
     private fun load() {
@@ -308,7 +318,7 @@ class GalleryFoodDetailViewModel @Inject constructor(
                 date = _logDate.value.format(DateTimeFormatter.ISO_LOCAL_DATE),
                 source = _uiState.value.aiSource,
                 meta = com.fitpal.app.data.repository.mealLogMeta(
-                    _logDate.value, com.fitpal.app.domain.model.EatenAt(), decision
+                    _logDate.value, eatenAtState.current, decision, _tags.value
                 )
             )
             galleryRepository.markUsed(foodId)

@@ -33,7 +33,7 @@ class DataManager @Inject constructor(
         "meal_logs", "meal_log_items", "weight_entries", "step_entries",
         "exercise_entries", "gallery_foods", "gallery_ingredients",
         "gallery_categories", "saved_workouts",
-        "trail_state", "trail_projects", "trail_unlocks", "challenges", "ai_reviews",
+        "ai_reviews",
         // The coach's memory: your check-in answers and your answers to its end-of-overview questions.
         // (Older backups don't have it — restore skips a table the file doesn't contain.)
         "context_notes",
@@ -74,7 +74,6 @@ class DataManager @Inject constructor(
             root.put("step_goal", settings.stepGoalManual.value)
             settings.homeStripBigger.value?.let { root.put("home_strip_bigger", it) }
             root.put("analytics_collapsed", JSONArray(settings.analyticsCollapsed.value.toList()))
-            root.put("trail_enabled", settings.trailEnabled.value)
             settings.clock24h.value?.let { root.put("clock_24h", it) }
             // The coach and the meal planner (docs/redesign/10).
             root.put("coach_enabled", settings.coachEnabled.value)
@@ -151,7 +150,6 @@ class DataManager @Inject constructor(
             root.optJSONObject("widget_layouts")?.let { settings.importWidgetLayoutsJson(it.toString()) }
             root.optJSONObject("nav_config")?.let { settings.setNavConfig(com.fitpal.app.domain.model.NavConfig.fromJson(it.toString())) }
             if (root.has("step_goal")) settings.setStepGoalManual(root.optInt("step_goal", 0))
-            if (root.has("trail_enabled")) settings.setTrailEnabled(root.optBoolean("trail_enabled", true))
             if (root.has("clock_24h")) settings.setClock24h(root.optBoolean("clock_24h", false))
             if (root.has("coach_enabled")) settings.setCoachEnabled(root.optBoolean("coach_enabled", true))
             if (root.has("planner_enabled")) settings.setPlannerEnabled(root.optBoolean("planner_enabled", true))
@@ -194,7 +192,7 @@ class DataManager @Inject constructor(
 
     /**
      * Delete all user data (keeps the downloaded food database). Goes through the
-     * Room DAOs so every observing screen (Home, Analytics, Trail…) refreshes at once.
+     * Room DAOs so every observing screen (Home, Analytics…) refreshes at once.
      */
     suspend fun clearUserData() = withContext(Dispatchers.IO) {
         database.mealLogDao().clearAllMealItems()
@@ -206,10 +204,10 @@ class DataManager @Inject constructor(
         database.galleryDao().clearAllIngredients()
         database.galleryDao().clearAllFoods()
         database.galleryDao().clearAllCategories()
-        database.trailDao().clearState()
-        database.trailDao().clearProjects()
-        database.trailDao().clearUnlocks()
-        database.challengeDao().clearAll()
+        // What the retired Trail left behind (its tables stay on older installs; new ones never had them).
+        listOf("trail_state", "trail_projects", "trail_unlocks", "challenges").forEach { table ->
+            runCatching { database.openHelper.writableDatabase.execSQL("DELETE FROM $table") }
+        }
         database.aiReviewDao().clearAll()
     }
 

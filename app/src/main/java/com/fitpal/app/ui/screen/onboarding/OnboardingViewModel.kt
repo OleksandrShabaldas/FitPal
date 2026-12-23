@@ -36,7 +36,7 @@ data class OnboardingDraft(
     val wakeMin: Int = SettingsRepository.DEFAULT_WAKE_MINUTES,
     val bedMin: Int = SettingsRepository.DEFAULT_BED_MINUTES,
     /** The optional features picked on "What do you want to keep an eye on?". */
-    val features: Set<Feature> = setOf(Feature.TRAIL),
+    val features: Set<Feature> = emptySet(),
     /** Their basic setup (docs/redesign/06), shared with the Features page. */
     val setup: FeatureSetup = FeatureSetup(),
     val mealReminders: Boolean = false,
@@ -54,7 +54,7 @@ data class OnboardingDraft(
     val targets: DailyTargets? get() = weightKg?.let { BmrCalculator.dailyTargets(profile, it) }
 
     /** The picked features that have something to set up, in the order their setup screens come. */
-    val toSetUp: List<Feature> get() = Feature.entries.filter { it in features && it != Feature.TRAIL && it != Feature.COACH }
+    val toSetUp: List<Feature> get() = Feature.entries.filter { it in features && it != Feature.COACH }
 
     /** ~35 ml per kg — the same automatic water goal the app uses. */
     val waterGoalMl: Int? get() = weightKg?.let { SettingsRepository.autoWaterGoal(it) }
@@ -121,7 +121,7 @@ class OnboardingViewModel @Inject constructor(
             Feature.CAFFEINE -> d.setup.copy(caffeineLimitMg = defaults.caffeineLimitMg, caffeineHalfLifeHours = defaults.caffeineHalfLifeHours)
             Feature.LIMITS -> d.setup.copy(limits = defaults.limits)
             Feature.PLANNER -> d.setup.copy(diet = defaults.diet, allergies = defaults.allergies)
-            Feature.TRAIL, Feature.COACH -> d.setup
+            Feature.COACH -> d.setup
         })
     }
 

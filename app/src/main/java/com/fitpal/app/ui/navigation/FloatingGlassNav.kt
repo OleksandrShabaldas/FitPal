@@ -26,12 +26,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Landscape
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -172,7 +170,6 @@ private fun NavItem(tab: NavTab, selected: Boolean, showLabel: Boolean, onClick:
                 NavTab.ANALYTICS -> Icon(painterResource(R.drawable.ic_bar_chart), contentDescription = tab.label, tint = tint)
                 NavTab.COACH -> Icon(Icons.Default.AutoAwesome, contentDescription = tab.label, tint = tint)
                 NavTab.COLLECTION -> Icon(Icons.Default.Bookmark, contentDescription = tab.label, tint = tint)
-                NavTab.TRAIL -> Icon(Icons.Default.Landscape, contentDescription = tab.label, tint = tint)
                 NavTab.SETTINGS -> Icon(Icons.Default.Settings, contentDescription = tab.label, tint = tint)
             }
         }
@@ -233,7 +230,6 @@ private fun MaterialTabIcon(tab: NavTab, selected: Boolean) {
         NavTab.ANALYTICS -> Icon(painterResource(R.drawable.ic_bar_chart), contentDescription = null)
         NavTab.COACH -> Icon(if (selected) Icons.Default.AutoAwesome else Icons.Outlined.AutoAwesome, contentDescription = null)
         NavTab.COLLECTION -> Icon(if (selected) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder, contentDescription = null)
-        NavTab.TRAIL -> Icon(if (selected) Icons.Default.Landscape else Icons.Outlined.Landscape, contentDescription = null)
         NavTab.SETTINGS -> Icon(if (selected) Icons.Default.Settings else Icons.Outlined.Settings, contentDescription = null)
     }
 }

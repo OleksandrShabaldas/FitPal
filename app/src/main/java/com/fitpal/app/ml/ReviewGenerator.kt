@@ -478,9 +478,9 @@ class ReviewGenerator @Inject constructor(
                 CoachMeal(
                     date = head.date,
                     type = head.mealType,
-                    // "Home, Family meal · felt Tired": where and who with, then how they felt (2.18, #4).
+                    // "Home · Social: Birthday party · felt Tired": where and who with, then how they felt (2.18, #4).
                     context = listOfNotNull(
-                        head.context?.takeIf { it.isNotBlank() },
+                        com.fitpal.app.domain.model.MealContext.display(head.context),
                         head.feelings?.takeIf { it.isNotBlank() }?.let { "felt $it" }
                     ).joinToString(" · ").takeIf { it.isNotEmpty() },
                     timestamp = head.timestamp,

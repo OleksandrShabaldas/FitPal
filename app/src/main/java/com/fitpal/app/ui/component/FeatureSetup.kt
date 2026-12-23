@@ -19,10 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Icecream
-import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -45,7 +43,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fitpal.app.domain.Caffeine
@@ -57,7 +54,6 @@ import com.fitpal.app.domain.model.Feature
 import com.fitpal.app.domain.model.FastingIntensity
 import com.fitpal.app.domain.model.FastingStyle
 import com.fitpal.app.domain.model.FeatureSetup
-import com.fitpal.app.ui.theme.AccentGarden
 import com.fitpal.app.ui.theme.CaffeineColor
 import com.fitpal.app.ui.theme.Cream
 import com.fitpal.app.ui.theme.CreamFaint
@@ -82,7 +78,6 @@ val Feature.color: Color
         Feature.FASTING -> FastingColor
         Feature.CAFFEINE -> CaffeineColor
         Feature.LIMITS -> DessertColor
-        Feature.TRAIL -> AccentGarden
         Feature.COACH -> GoldLight
         Feature.PLANNER -> com.fitpal.app.ui.theme.AccentRecords
     }
@@ -92,7 +87,6 @@ val Feature.icon: ImageVector
         Feature.FASTING -> Icons.Default.HourglassEmpty
         Feature.CAFFEINE -> Icons.Default.LocalCafe
         Feature.LIMITS -> Icons.Default.Icecream
-        Feature.TRAIL -> Icons.Default.Landscape
         Feature.COACH -> Icons.Default.AutoAwesome
         Feature.PLANNER -> Icons.Default.RestaurantMenu
     }
@@ -103,7 +97,6 @@ val Feature.setupSentence: String
         Feature.FASTING -> "Pick when you eat. Home shows the time left, and logging outside the window asks first."
         Feature.CAFFEINE -> "Every coffee, tea and energy drink you log is counted, so you can see what's still in you at bedtime."
         Feature.LIMITS -> "Pick the treats to keep an eye on and a daily cap for each. You'll get a heads-up as you get close."
-        Feature.TRAIL -> "Each day you log grows your garden, and challenges unlock along the way. Nothing to set up."
         Feature.COACH -> "Your day, week and month read back to you — what stood out, one thing to focus on, and a question about the why."
         Feature.PLANNER -> "Tell it what you have and what you feel like; it writes complete recipes that fit your day. Allergies are never used."
     }
@@ -136,7 +129,6 @@ fun FeatureVisual(feature: Feature, setup: FeatureSetup = FeatureSetup(), modifi
                     )
                 }
             }
-            Feature.TRAIL -> GardenSketch()
             Feature.COACH -> SampleCard(
                 Icons.Default.AutoAwesome, GoldLight, "Your daily overview",
                 "A steady day — protein landed, and dinner came in lighter than last week. One thing to try tomorrow…"
@@ -207,35 +199,8 @@ private fun CaffeineSketch(halfLifeHours: Float) {
     }
 }
 
-/** Rolling hills, a winding path and three sprouts — the Trail's garden, in a few strokes. */
-@Composable
-private fun GardenSketch() {
-    val hill = AccentGarden.copy(alpha = 0.35f)
-    val hillFront = AccentGarden.copy(alpha = 0.6f)
-    val path = GoldLight.copy(alpha = 0.8f)
-    Canvas(Modifier.size(width = 200.dp, height = 88.dp)) {
-        val w = size.width
-        val h = size.height
-        drawPath(Path().apply {
-            moveTo(0f, h * 0.55f); cubicTo(w * 0.3f, h * 0.25f, w * 0.6f, h * 0.7f, w, h * 0.4f); lineTo(w, h); lineTo(0f, h); close()
-        }, hill)
-        drawPath(Path().apply {
-            moveTo(0f, h * 0.8f); cubicTo(w * 0.35f, h * 0.55f, w * 0.7f, h * 0.95f, w, h * 0.7f); lineTo(w, h); lineTo(0f, h); close()
-        }, hillFront)
-        drawPath(Path().apply {
-            moveTo(w * 0.15f, h); cubicTo(w * 0.35f, h * 0.75f, w * 0.55f, h * 0.85f, w * 0.7f, h * 0.55f)
-        }, path, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
-        listOf(0.28f to 0.72f, 0.5f to 0.68f, 0.82f to 0.62f).forEach { (fx, fy) ->
-            val base = Offset(w * fx, h * fy)
-            drawLine(hillFront, base, Offset(base.x, base.y - 12.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
-            drawCircle(AccentGarden, 4.dp.toPx(), Offset(base.x - 4.dp.toPx(), base.y - 12.dp.toPx()))
-            drawCircle(AccentGarden, 4.dp.toPx(), Offset(base.x + 4.dp.toPx(), base.y - 14.dp.toPx()))
-        }
-    }
-}
-
 /**
- * The feature's controls (at most three), editing [setup] through [onChange]. The Trail has none.
+ * The feature's controls (at most three), editing [setup] through [onChange].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -307,7 +272,6 @@ fun FeatureSetupControls(feature: Feature, setup: FeatureSetup, onChange: (Featu
                     }
                 }
             }
-            Feature.TRAIL -> Unit
             Feature.COACH -> {
                 SetupLabel("Gemini key (optional)")
                 KeyField(setup.geminiKey) { onChange(setup.copy(geminiKey = it)) }

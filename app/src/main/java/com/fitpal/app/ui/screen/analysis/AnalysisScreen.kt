@@ -1,5 +1,9 @@
 package com.fitpal.app.ui.screen.analysis
 
+import com.fitpal.app.ui.component.CombineDish
+import com.fitpal.app.ui.component.CombineSheet
+import com.fitpal.app.ui.component.CombinedUndo
+import com.fitpal.app.ui.component.FpSnackbarHost
 import com.fitpal.app.ui.component.kit.aiGlow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -202,6 +206,17 @@ fun AnalysisScreen(
     var folded by remember { mutableStateOf(emptySet<Int>()) }
     val totalKcal = foods.sumOf { it.totalCalories.toDouble() }.toInt()
 
+    // "Combine with…" in a dish's ⋯ (spec 23), then Undo above the bottom controls.
+    var combining by remember { mutableStateOf<Int?>(null) }
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    CombinedUndo(state.combinedFrom, snackbar, viewModel::clearCombined) { folded = emptySet(); viewModel.undoCombine(it) }
+    combining?.let { at ->
+        val rows = foods.mapIndexed { i, f -> CombineDish(i, f.label, f.totalCalories.toInt(), f.isDrink) }
+        val dish = rows.getOrNull(at)
+        if (dish != null && rows.size > 1) CombineSheet(
+            dish, rows - dish, onPick = { combining = null; folded = emptySet(); viewModel.combineFoods(at, it) }, onDismiss = { combining = null }
+        )
+    }
     if (showDetails) {
         MealDetailsSheet(
             logDate = logDate, onPickDay = { showDatePicker = true },
@@ -381,6 +396,7 @@ fun AnalysisScreen(
                                         onWaterChanged = { ml -> viewModel.setFoodWater(foodIndex, ml) },
                                         onPickChoice = { g, o -> viewModel.pickChoice(foodIndex, g, o) },
                                         onAddIngredient = { addIngredientFor = foodIndex },
+                                onCombine = if (oneDish) null else ({ combining = foodIndex }),
                                         onEditWithAi = { editWithAiFor = foodIndex },
                                         onRename = { viewModel.renameFood(foodIndex, it) },
                                         onRemove = if (oneDish) null else ({ folded = emptySet(); viewModel.removeFood(foodIndex) }),
@@ -425,7 +441,8 @@ fun AnalysisScreen(
                     }
                     }) {
                     // ---- The meal pills and the log bar: the same place in every phase ----
-                    MealTypePills(mealType, viewModel::setMealType, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+                    FpSnackbarHost(snackbar, Modifier.padding(horizontal = 16.dp))
+            MealTypePills(mealType, viewModel::setMealType, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
                     LogBar(
                         totalKcal = totalKcal.takeIf { phase == AnalysisPhase.RESULTS },
                         status = if (phase == AnalysisPhase.SAVING) "Saving…" else null,

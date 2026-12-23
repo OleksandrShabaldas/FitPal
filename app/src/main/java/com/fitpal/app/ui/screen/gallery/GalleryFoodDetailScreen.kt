@@ -1,5 +1,10 @@
 package com.fitpal.app.ui.screen.gallery
 
+import com.fitpal.app.ui.component.FloatingBottomBox
+import com.fitpal.app.ui.component.LogBar
+import com.fitpal.app.ui.component.MealDetailsSheet
+import com.fitpal.app.ui.component.MealTimeLine
+import com.fitpal.app.ui.component.MealTypePills
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +92,9 @@ fun GalleryFoodDetailScreen(
     val logDate by viewModel.logDate.collectAsStateWithLifecycle()
     val fastingGuard = rememberFastingGuard()
     var showDatePicker by remember { mutableStateOf(false) }
+    var showDetails by remember { mutableStateOf(false) }
+    val eatenAt by viewModel.eatenAt.collectAsStateWithLifecycle()
+    val tags by viewModel.tags.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
     var replacingIndex by remember { mutableStateOf<Int?>(null) }
 
@@ -100,6 +108,15 @@ fun GalleryFoodDetailScreen(
             confirmLabel = "Log here",
             onConfirm = { date -> showDatePicker = false; viewModel.setLogDate(date) },
             onDismiss = { showDatePicker = false }
+        )
+    }
+
+    if (showDetails) {
+        MealDetailsSheet(
+            logDate = logDate, onPickDay = { showDatePicker = true },
+            eatenAt = eatenAt, onPickTime = viewModel::pickEatenTime,
+            tags = tags, onToggleTag = viewModel::toggleTag,
+            onDismiss = { showDetails = false }
         )
     }
 
@@ -158,7 +175,9 @@ fun GalleryFoodDetailScreen(
                 }
             )
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            // The meal page's bottom: the pills and the Log bar float over the food (spec 23).
+            FloatingBottomBox(Modifier.weight(1f).fillMaxWidth(), content = { fade, bottomPad ->
+            Box(Modifier.fillMaxSize()) {
                 val food = state.food
                 if (state.isLoading) {
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -171,8 +190,8 @@ fun GalleryFoodDetailScreen(
                 } else {
                     val micros = food.totalMicros
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
+                        modifier = Modifier.fillMaxSize().then(fade),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomPad),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         if (!state.photoPath.isNullOrBlank()) {
@@ -193,6 +212,7 @@ fun GalleryFoodDetailScreen(
                                 if (viewing) com.fitpal.app.ui.component.PhotoViewer(state.photoPath) { viewing = false }
                             }
                         }
+                        item { MealTimeLine(logDate, eatenAt, tags, onClick = { showDetails = true }) }
                         item {
                             Column(modifier = Modifier.fillMaxWidth().glass().padding(18.dp)) {
                                 Text(state.name, style = MaterialTheme.typography.headlineSmall, color = Cream)
@@ -244,22 +264,18 @@ fun GalleryFoodDetailScreen(
                     }
                 }
             }
-
-            // ---- Log action ----
-            if (state.food != null) {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
-                    MealTypeSelector(selected = mealType, onSelected = viewModel::setMealType, modifier = Modifier.padding(vertical = 6.dp))
-                    OutlinedButton(
-                        onClick = { showDatePicker = true },
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                    ) {
-                        Text("Logging to: ${logDateLabel(logDate)}")
-                    }
-                    Button(onClick = { fastingGuard.attempt(isForToday = logDate == java.time.LocalDate.now(), intake = com.fitpal.app.domain.model.FastingIntake.ofFoods(listOfNotNull(state.food))) { d -> viewModel.logIt(d) } }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Check, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Log this food")
-                    }
+            }) {
+                state.food?.let { food ->
+                    MealTypePills(mealType, viewModel::setMealType, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+                    LogBar(
+                        totalKcal = food.totalCalories.toInt(), status = null, actionLabel = "Log food", actionEnabled = !state.logged,
+                        onAction = {
+                            fastingGuard.attempt(
+                                isForToday = logDate == java.time.LocalDate.now(), eatenAt = eatenAt.time,
+                                intake = com.fitpal.app.domain.model.FastingIntake.ofFoods(listOf(food))
+                            ) { d -> viewModel.logIt(d) }
+                        }
+                    )
                 }
             }
         }

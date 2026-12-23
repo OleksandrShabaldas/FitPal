@@ -123,6 +123,8 @@ fun MealItemCard(
     saved: Boolean = false,
     /** Copy just this dish to another day (a logged meal with several dishes). */
     onCopy: (() -> Unit)? = null,
+    /** "Combine with…": join this dish with others of the same meal (spec 23). */
+    onCombine: (() -> Unit)? = null,
     mealPresets: List<ServingPreset> = emptyList(),
     drinkPresets: List<ServingPreset> = emptyList(),
     /** Folded: name · kcal · one line of what's in it; tap → [onExpand], which also folds it again. */
@@ -174,7 +176,7 @@ fun MealItemCard(
     Column(modifier = modifier.fillMaxWidth().glass().padding(16.dp)) {
         // Header — a dish in a meal of several: its name, kcal, its ⋯ and the fold chevron. A meal's
         // only dish has none (its name is the page's title, its numbers are in the nutrition card).
-        val hasMenu = onToggleSave != null || onCopy != null || onRemove != null || (showName && onRename != null)
+        val hasMenu = onToggleSave != null || onCopy != null || onRemove != null || onCombine != null || (showName && onRename != null)
         val header = showName || hasMenu || onExpand != null
         if (header) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -188,7 +190,7 @@ fun MealItemCard(
                 DishMenu(
                     name = content.name,
                     onRename = if (showName && onRename != null) ({ renaming = true }) else null,
-                    onToggleSave = onToggleSave, saved = saved, onCopy = onCopy, onRemove = onRemove
+                    onToggleSave = onToggleSave, saved = saved, onCopy = onCopy, onCombine = onCombine, onRemove = onRemove
                 )
                 if (onExpand != null) CardIcon(Icons.Default.KeyboardArrowUp, "Fold ${content.name}", CreamMuted, onExpand)
             }
@@ -309,10 +311,12 @@ private fun DishMenu(
     onToggleSave: (() -> Unit)?,
     saved: Boolean,
     onCopy: (() -> Unit)?,
+    onCombine: (() -> Unit)?,
     onRemove: (() -> Unit)?
 ) {
     val items = buildList<Pair<String, () -> Unit>> {
         onRename?.let { add("Rename" to it) }
+        onCombine?.let { add("Combine with…" to it) }
         onToggleSave?.let { add((if (saved) "Saved to collection ✓" else "Save to collection") to it) }
         onCopy?.let { add("Copy to another day" to it) }
         onRemove?.let { add("Remove" to it) }

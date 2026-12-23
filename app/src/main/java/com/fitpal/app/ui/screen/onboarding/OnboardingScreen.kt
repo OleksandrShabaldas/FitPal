@@ -1,5 +1,7 @@
 package com.fitpal.app.ui.screen.onboarding
 
+import com.fitpal.app.ui.component.FloatingBottomBox
+import com.fitpal.app.ui.component.floatingFrost
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -221,6 +223,9 @@ fun OnboardingScreen(
                 }
             )
 
+            // Each step runs under the button and fades where it meets it (spec 23).
+            FloatingBottomBox(Modifier.weight(1f).fillMaxWidth(), content = { fade, bottomPad ->
+            androidx.compose.runtime.CompositionLocalProvider(LocalStepBottom provides bottomPad) {
             AnimatedContent(
                 targetState = step to setupIndex,
                 transitionSpec = {
@@ -228,7 +233,7 @@ fun OnboardingScreen(
                     (slideInHorizontally(tween(380)) { it * dir / 3 } + fadeIn(tween(380))) togetherWith
                         (slideOutHorizontally(tween(300)) { -it * dir / 3 } + fadeOut(tween(250)))
                 },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.fillMaxSize().then(fade),
                 label = "onboardingStep"
             ) { (s, index) ->
                 when (s) {
@@ -247,6 +252,8 @@ fun OnboardingScreen(
                 }
             }
 
+            }
+            }) {
             BottomBar(
                 label = when (step) {
                     Step.WELCOME -> if (replay) "Take the tour" else "Let's begin"
@@ -278,6 +285,7 @@ fun OnboardingScreen(
                     else -> null
                 }
             )
+            }
         }
     }
 }
@@ -347,7 +355,11 @@ private fun BottomBar(label: String, enabled: Boolean, onClick: () -> Unit, seco
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) { Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
         secondary?.let { (text, action) ->
-            TextButton(onClick = action) { Text(text, color = CreamMuted) }
+            Text(
+                text, style = MaterialTheme.typography.labelLarge, color = Cream,
+                modifier = Modifier.padding(top = 10.dp).floatingFrost(RoundedCornerShape(50)).clip(RoundedCornerShape(50))
+                    .clickable(onClick = action).padding(horizontal = 18.dp, vertical = 12.dp)
+            )
         }
     }
 }
@@ -366,10 +378,13 @@ private fun Staggered(index: Int, content: @Composable () -> Unit) {
     ) { content() }
 }
 
+/** The room a step leaves for the button floating over it. */
+private val LocalStepBottom = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
 @Composable
 private fun StepColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = LocalStepBottom.current),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content
     )
@@ -388,7 +403,7 @@ private fun StepTitle(title: String, subtitle: String) {
 @Composable
 private fun WelcomeStep(replay: Boolean) {
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = LocalStepBottom.current),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -894,7 +909,7 @@ private fun DoneStep(draft: OnboardingDraft, replay: Boolean) {
     Box(modifier = Modifier.fillMaxSize()) {
         ConfettiBurst()
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = LocalStepBottom.current),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
         ) {

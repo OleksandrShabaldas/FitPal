@@ -20,7 +20,11 @@ object RecipeAmounts {
     data class Span(val text: String, val kind: Kind)
 
     /** One ingredient on a step's shelf; [removed] = the user took it out of the recipe. */
-    data class Use(val name: String, val amount: String, val removed: Boolean = false, val added: Boolean = false)
+    data class Use(
+        val name: String, val amount: String, val removed: Boolean = false, val added: Boolean = false,
+        /** How you'd count that amount: "2 tbsp", "3×" ([KitchenUnits]); null = just the grams. */
+        val unit: String? = null
+    )
 
     private val TOKEN = Regex("""\{\{\s*([^|{}]+?)\s*\|\s*([^|{}]+?)\s*\}\}""")
     private const val NUM = """(?:\d+(?:[.,]\d+)?(?:\s*/\s*\d+)?|[¼½¾⅓⅔])"""
@@ -35,7 +39,14 @@ object RecipeAmounts {
     // ---- Tying ----
 
     /** Every step's amounts tied to an ingredient, and each ingredient's [RecipeIngredient.baseGrams] set. */
-    fun bind(r: PlannedRecipe): PlannedRecipe {
+    fun bind(r: PlannedRecipe): PlannedRecipe = withUnits(bindAmounts(r))
+
+    /** An ingredient the AI gave no unit for (every recipe before 2.22) takes it from the steps, when they say one. */
+    private fun withUnits(r: PlannedRecipe): PlannedRecipe =
+        if (r.ingredients.all { it.unit != null }) r
+        else r.copy(ingredients = r.ingredients.map { ri -> if (ri.unit != null) ri else ri.copy(unit = KitchenUnits.fromSteps(ri.ingredient.name, r.steps)) })
+
+    private fun bindAmounts(r: PlannedRecipe): PlannedRecipe {
         if (r.bound) return r
         val names = r.ingredients.map { it.ingredient.name }
         val steps = r.steps.map { it.copy(text = bindText(it.text, names)) }
@@ -58,6 +69,10 @@ object RecipeAmounts {
         }
         return r.copy(steps = steps, ingredients = ingredients, bound = true)
     }
+
+    /** Every amount written for [name] in a step's text, as written. */
+    fun amountsOf(text: String, name: String): List<String> =
+        TOKEN.findAll(text).filter { it.groupValues[2].equals(name, ignoreCase = true) }.map { it.groupValues[1] }.toList()
 
     private fun near(a: Float, b: Float) = b > 0f && abs(a - b) <= 0.1f * b
 
@@ -155,7 +170,7 @@ object RecipeAmounts {
             if (name.lowercase() in out) return
             val ri = find(r, name)
             out[name.lowercase()] = if (ri == null) Use(name, "", removed = true)
-            else Use(name, written?.let { scale(it, factor(r, ri)) } ?: total(ri, r), added = ri.added)
+            else shown(ri, written?.let { scale(it, factor(r, ri)) }, r)
         }
         TOKEN.findAll(step.text).forEach { add(it.groupValues[2], it.groupValues[1]) }
         step.uses.forEach { raw ->
@@ -170,16 +185,32 @@ object RecipeAmounts {
     fun addedFor(index: Int, r: PlannedRecipe): List<Use> {
         val lastCook = r.steps.indexOfLast { it.phase != RecipeStep.SERVE }.let { if (it < 0) r.steps.lastIndex else it }
         return if (index != lastCook) emptyList()
-        else r.ingredients.filter { it.added }.map { Use(it.ingredient.name, total(it, r), added = true) }
+        else r.ingredients.filter { it.added }.map { shown(it, null, r) }
     }
 
     /** "360 g" / "300 ml": an ingredient's amount for every portion being cooked. */
-    fun total(ri: RecipeIngredient, r: PlannedRecipe): String =
-        nice(ri.ingredient.grams * r.servings) + if (ri.ingredient.isDrink) " ml" else " g"
+    fun total(ri: RecipeIngredient, r: PlannedRecipe): String = mass(ri, ri.ingredient.grams * r.servings)
+
+    private fun mass(ri: RecipeIngredient, grams: Float): String =
+        nice(grams) + " " + KitchenUnits.massUnit(ri.ingredient.name, ri.ingredient.isDrink)
+
+    /** An ingredient and its amount for every portion being cooked: "(3×) 150 g". */
+    fun shown(ri: RecipeIngredient, r: PlannedRecipe): Use = shown(ri, null, r)
+
+    /** [amount] = what a step uses of it, already scaled ("2 tbsp (30 g)" shows as 2 tbsp, 30 g); null = all of it. */
+    private fun shown(ri: RecipeIngredient, amount: String?, r: PlannedRecipe): Use {
+        val grams = if (amount == null) ri.ingredient.grams * r.servings else gramsOf(amount)
+        // "1 tbsp" with no weight stays as written.
+        if (grams == null) return Use(ri.ingredient.name, amount!!, added = ri.added)
+        val spoken = amount?.let { SPOKEN.find(it)?.groupValues?.get(1)?.trim() }
+        return Use(ri.ingredient.name, mass(ri, grams), added = ri.added, unit = spoken ?: KitchenUnits.label(ri, grams))
+    }
+
+    private val SPOKEN = Regex("""^(.*(?:tsp|tbsp|teaspoons?|tablespoons?|slices?|cloves?|pinch|pinches))\s*\(""", RegexOption.IGNORE_CASE)
 
     // ---- Scaling ----
 
-    private fun value(s: String): Float? = when (val t = s.trim()) {
+    internal fun value(s: String): Float? = when (val t = s.trim()) {
         "¼" -> .25f; "½" -> .5f; "¾" -> .75f; "⅓" -> 1f / 3; "⅔" -> 2f / 3
         else -> if ('/' in t) t.split('/').map { it.trim().replace(',', '.').toFloatOrNull() }.let { (a, b) -> if (a == null || b == null || b == 0f) null else a / b }
         else t.replace(',', '.').toFloatOrNull()

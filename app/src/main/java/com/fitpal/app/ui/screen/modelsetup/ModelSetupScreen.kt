@@ -1,5 +1,10 @@
 package com.fitpal.app.ui.screen.modelsetup
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.fitpal.app.ui.component.FloatingBottomBox
+import com.fitpal.app.ui.component.GoldButton
+import com.fitpal.app.ui.component.floatingFrost
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -67,8 +72,10 @@ fun ModelSetupScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             GlassTopBar(title = "AI model setup", onBack = onBack)
 
+            // The page runs under its button, like every other floating control (spec 23).
+            FloatingBottomBox(Modifier.weight(1f).fillMaxWidth(), content = { fade, bottomPad ->
             Column(
-                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxSize().then(fade).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomPad),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("FitPal's on-device AI — your offline fallback.", style = MaterialTheme.typography.titleMedium, color = Cream)
@@ -138,20 +145,17 @@ fun ModelSetupScreen(
                     }
                 }
             }
-
-            if (!allReady) {
-                Button(
-                    onClick = { viewModel.downloadAll() },
-                    enabled = hasToken && !anyDownloading,
-                    modifier = Modifier.fillMaxWidth().padding(20.dp)
-                ) {
-                    Text(
-                        when {
-                            anyDownloading -> "Downloading…"
-                            !hasToken -> "Paste your token above to download"
-                            else -> "Download AI model"
-                        }
-                    )
+            }) {
+                if (!allReady) {
+                    val place = Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth()
+                    if (hasToken && !anyDownloading) GoldButton("Download AI model", onClick = { viewModel.downloadAll() }, modifier = place)
+                    // Nothing to press yet: a quiet frosted pill that still reads over the page.
+                    else Box(place.floatingFrost(RoundedCornerShape(50)).padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (anyDownloading) "Downloading…" else "Paste your token above to download",
+                            style = MaterialTheme.typography.labelLarge, color = CreamMuted
+                        )
+                    }
                 }
             }
         }

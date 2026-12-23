@@ -50,6 +50,8 @@ class FitPalApplication : Application() {
         runCatching { entryPoint.settingsRepository().migrateAnalyticsTilesOff() }
         // The Coach tab takes Collection's place in the bar, once (2.13).
         runCatching { entryPoint.settingsRepository().migrateNavToCoach() }
+        // Cola Zero joins the caffeine planner's drinks, once (spec 23).
+        runCatching { entryPoint.settingsRepository().migrateColaZero() }
         // Re-arm the daily reminder (alarms are cleared on reboot / app update).
         runCatching { entryPoint.reminderManager().reschedule() }
 

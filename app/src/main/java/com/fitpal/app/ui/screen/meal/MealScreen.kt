@@ -1,5 +1,9 @@
 package com.fitpal.app.ui.screen.meal
 
+import com.fitpal.app.ui.component.CombineDish
+import com.fitpal.app.ui.component.CombineSheet
+import com.fitpal.app.ui.component.CombinedUndo
+import com.fitpal.app.ui.component.FpSnackbarHost
 import androidx.compose.foundation.layout.systemBarsPadding
 import android.Manifest
 import android.content.pm.PackageManager
@@ -161,6 +165,15 @@ fun MealScreen(
         val label = com.fitpal.app.ui.component.logDateLabel(state.date)
         val result = snackbar.showSnackbar("Moved to $label", actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Short)
         if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) viewModel.moveToDate(from, undo = true)
+    }
+    var combining by remember { mutableStateOf<Long?>(null) }
+    CombinedUndo(state.combinedFrom, snackbar, viewModel::clearCombined, viewModel::undoCombine)
+    combining?.let { id ->
+        val rows = dishes.map { CombineDish(it.item.id, it.item.name, it.item.calories.toInt(), it.item.isDrink) }
+        val dish = rows.firstOrNull { it.id == id }
+        if (dish != null && rows.size > 1) CombineSheet(
+            dish, rows - dish, onPick = { combining = null; folded = emptySet(); viewModel.combineDishes(id, it) }, onDismiss = { combining = null }
+        )
     }
     if (movingDay) {
         DatePickerDialog(
@@ -443,7 +456,8 @@ fun MealScreen(
                                 onRemove = if (oneDish) null else ({ folded = folded - id; viewModel.removeDish(id) }),
                                 onToggleSave = if (oneDish) null else ({ viewModel.saveDishToCollection(id) }),
                                 saved = state.saved(id),
-                                onCopy = if (oneDish) null else ({ copying = id })
+                                onCopy = if (oneDish) null else ({ copying = id }),
+                                onCombine = if (oneDish) null else ({ combining = id })
                             )
                         }
                         // Vitamins and minerals for the whole meal (only the ones it has).
@@ -513,14 +527,7 @@ fun MealScreen(
                 }
             )
         }
-        androidx.compose.material3.SnackbarHost(
-            snackbar, modifier = Modifier.align(Alignment.BottomCenter).then(Modifier.navigationBarsPadding()).padding(16.dp).padding(bottom = 56.dp)
-        ) { data ->
-            androidx.compose.material3.Snackbar(
-                snackbarData = data, containerColor = com.fitpal.app.ui.theme.OverlaySurface, contentColor = com.fitpal.app.ui.theme.Cream,
-                actionColor = com.fitpal.app.ui.theme.GoldLight, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
-            )
-        }
+        FpSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp).padding(bottom = 56.dp))
     }
 }
 

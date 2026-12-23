@@ -141,9 +141,9 @@ class InsightsWorker(
         val memory = runCatching { entry.coachMemoryRepository().current() }.getOrDefault(emptyList())
         val about = buildString {
             listOfNotNull(
-                meal.context?.takeIf { it.isNotBlank() }?.let { "where/who with: $it" },
+                com.fitpal.app.domain.model.MealContext.display(meal.context)?.let { "where/who with: $it (after a colon: the exact occasion)" },
                 meal.feelings?.takeIf { it.isNotBlank() }?.let { "felt: $it" }
-            ).takeIf { it.isNotEmpty() }?.let { appendLine("THIS MEAL'S TAGS: " + it.joinToString(" · ")) }
+            ).takeIf { it.isNotEmpty() }?.let { appendLine("THIS MEAL'S TAGS: " + it.joinToString("; ")) }
             if (memory.isNotEmpty()) {
                 appendLine("WHAT YOU KNOW ABOUT THIS PERSON (background, so the tip fits their life; never quote it back):")
                 appendLine(com.fitpal.app.domain.model.CoachMemoryParser.promptBlock(memory, withIds = false))

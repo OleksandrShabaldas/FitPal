@@ -44,7 +44,7 @@ data class SettingsGroup(val title: String, val categories: List<SettingsCategor
 const val SETTINGS_WIDGETS = "widgets"
 const val SETTINGS_FEEDBACK = "feedback"
 
-private val FEATURES get() = SettingsCategoryInfo("features", "Features", "Fasting, caffeine, food limits, the Trail — on or off", Icons.Default.ToggleOn)
+private val FEATURES get() = SettingsCategoryInfo("features", "Features", "Fasting, caffeine, food limits, the coach: on or off", Icons.Default.ToggleOn)
 private val PROFILE get() = SettingsCategoryInfo("profile", "Profile & goals", "You, your goal, calorie and macro targets", Icons.Default.Person)
 private val LOGGING get() = SettingsCategoryInfo("presets", "Logging & meal times", "Quick-add amounts, meal times and your meal tags", Icons.Default.Restaurant)
 private val FASTING get() = SettingsCategoryInfo("fasting", "Fasting", "Your eating window, the timer and how strict it is", Icons.Default.HourglassEmpty, FastingColor)
@@ -97,8 +97,7 @@ data class SettingsSearchEntry(
 
 val SETTINGS_SEARCH_INDEX = listOf(
     // Features
-    SettingsSearchEntry("Features", "features", "features", "features turn on off enable disable optional fasting caffeine food limits trail garden"),
-    SettingsSearchEntry("The Trail", "features", "features", "trail garden challenges streak grow turn off hide"),
+    SettingsSearchEntry("Features", "features", "features", "features turn on off enable disable optional fasting caffeine food limits coach planner"),
     SettingsSearchEntry("Turn on fasting", "features", "features", "fasting turn on intermittent eating window"),
     SettingsSearchEntry("Turn on caffeine", "features", "features", "caffeine turn on coffee tracker"),
     SettingsSearchEntry("Turn on food limits", "features", "features", "food limits turn on dessert fried sugary drinks cap"),
@@ -149,7 +148,7 @@ val SETTINGS_SEARCH_INDEX = listOf(
     SettingsSearchEntry("Trackers on Home", "personalize", "trackers", "strip today strip trackers home cards caffeine on home fasting ring fasting bar drawer water steps weight food limits dessert fried drinks placement small card bigger rings numbers"),
     SettingsSearchEntry("Analytics summary tiles", "personalize", "customize", "summary tiles analytics average calories steps weight change logged score cards sections energy nutrition body habits"),
     SettingsSearchEntry("Customize screens", "personalize", "customize", "reorder cards show hide home analytics add food layout size small medium large style widgets arrange"),
-    SettingsSearchEntry("Bottom bar", "personalize", "nav_bar", "tabs navigation nav bar tab bar labels plus button camera describe docked floating trail"),
+    SettingsSearchEntry("Bottom bar", "personalize", "nav_bar", "tabs navigation nav bar tab bar labels plus button camera describe docked floating"),
     SettingsSearchEntry("Layout presets", "personalize", "layout_presets", "preset minimal quick logger data nerd coach original layout reset"),
     SettingsSearchEntry("Compact empty meals", "personalize", "home_display", "home empty meals slim"),
     SettingsSearchEntry("Home-screen widgets", SETTINGS_WIDGETS, null, "widget launcher home screen glance"),

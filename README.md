@@ -179,8 +179,6 @@ A few things worth knowing about how the app behaves:
   not just whether you hit your calorie number — it turns red specifically when you go over budget.
 - **"Your collection"** (saved foods/workouts) is what quick-logging is built around: save anything
   you log often, organize it into folders, and re-log it in one tap next time.
-- There's an optional **garden** — a small offline "don't let it wilt" habit-streak feature, entirely
-  separate from the nutrition tracking.
 
 ---
 

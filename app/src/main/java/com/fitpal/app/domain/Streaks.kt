@@ -3,7 +3,7 @@ package com.fitpal.app.domain
 import java.time.LocalDate
 
 /**
- * Logging-streak maths, shared by the Home streak chip and the Trail.
+ * Logging-streak maths, for the Home streak chip.
  */
 object Streaks {
 

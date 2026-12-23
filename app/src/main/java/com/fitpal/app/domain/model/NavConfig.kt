@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** A main destination that can sit in the bottom bar. */
 enum class NavTab(val label: String) {
-    HOME("Home"), ANALYTICS("Analytics"), COACH("Coach"), COLLECTION("Collection"), TRAIL("Trail"), SETTINGS("Settings")
+    HOME("Home"), ANALYTICS("Analytics"), COACH("Coach"), COLLECTION("Collection"), SETTINGS("Settings")
 }
 
 /** What the big "+" in the middle of the bar does (a long press always opens the full menu). */

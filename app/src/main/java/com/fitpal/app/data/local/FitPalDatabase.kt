@@ -9,7 +9,6 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.fitpal.app.data.local.dao.AiReviewDao
 import com.fitpal.app.data.local.dao.PlannedMealDao
 import com.fitpal.app.data.local.entity.PlannedMealEntity
-import com.fitpal.app.data.local.dao.ChallengeDao
 import com.fitpal.app.data.local.dao.ContextNoteDao
 import com.fitpal.app.data.local.dao.ExerciseDao
 import com.fitpal.app.data.local.dao.FoodExtrasDao
@@ -18,10 +17,8 @@ import com.fitpal.app.data.local.dao.InsightsCacheDao
 import com.fitpal.app.data.local.dao.MealLogDao
 import com.fitpal.app.data.local.dao.NutritionDao
 import com.fitpal.app.data.local.dao.StepDao
-import com.fitpal.app.data.local.dao.TrailDao
 import com.fitpal.app.data.local.dao.WeightDao
 import com.fitpal.app.data.local.entity.AiReviewEntity
-import com.fitpal.app.data.local.entity.ChallengeEntity
 import com.fitpal.app.data.local.entity.ContextNoteEntity
 import com.fitpal.app.data.local.entity.ExerciseEntryEntity
 import com.fitpal.app.data.local.entity.FoodExtrasEntity
@@ -33,16 +30,12 @@ import com.fitpal.app.data.local.entity.MealLogEntity
 import com.fitpal.app.data.local.entity.MealLogItemEntity
 import com.fitpal.app.data.local.entity.SavedWorkoutEntity
 import com.fitpal.app.data.local.entity.StepEntryEntity
-import com.fitpal.app.data.local.entity.TrailProjectEntity
-import com.fitpal.app.data.local.entity.TrailStateEntity
-import com.fitpal.app.data.local.entity.TrailUnlockEntity
 import com.fitpal.app.data.local.entity.UsdaFoodEntity
 import com.fitpal.app.data.local.entity.WeightEntryEntity
 
 @Database(
     entities = [
         AiReviewEntity::class,
-        ChallengeEntity::class,
         CoachMemoryEntity::class,
         ContextNoteEntity::class,
         ExerciseEntryEntity::class,
@@ -58,18 +51,14 @@ import com.fitpal.app.data.local.entity.WeightEntryEntity
         PlannedMealEntity::class,
         SavedWorkoutEntity::class,
         StepEntryEntity::class,
-        TrailProjectEntity::class,
-        TrailStateEntity::class,
-        TrailUnlockEntity::class,
         UsdaFoodEntity::class,
         WeightEntryEntity::class
     ],
-    version = 40,
+    version = 41,
     exportSchema = true
 )
 abstract class FitPalDatabase : RoomDatabase() {
     abstract fun aiReviewDao(): AiReviewDao
-    abstract fun challengeDao(): ChallengeDao
     abstract fun coachMemoryDao(): CoachMemoryDao
     abstract fun contextNoteDao(): ContextNoteDao
     abstract fun exerciseDao(): ExerciseDao
@@ -82,7 +71,6 @@ abstract class FitPalDatabase : RoomDatabase() {
     abstract fun menuScanDao(): com.fitpal.app.data.local.dao.MenuScanDao
     abstract fun habitDao(): com.fitpal.app.data.local.dao.HabitDao
     abstract fun stepDao(): StepDao
-    abstract fun trailDao(): TrailDao
     abstract fun weightDao(): WeightDao
 
     companion object {
@@ -651,6 +639,19 @@ abstract class FitPalDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE usda_foods ADD COLUMN scans INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE planned_meals ADD COLUMN photoPath TEXT")
                 db.execSQL("ALTER TABLE planned_meals ADD COLUMN rating TEXT")
+            }
+        }
+
+        /**
+         * v40 -> v41: the Trail is retired (a new game replaces it later).
+         *
+         * Nothing is dropped, like the garden before it (v20 -> v21): Room ignores tables it doesn't declare, so
+         * `trail_state`, `trail_projects`, `trail_unlocks` and `challenges` stay with whatever was in them. This
+         * exists only because removing entities changes Room's schema hash.
+         */
+        val MIGRATION_40_41 = object : Migration(40, 41) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Intentionally empty, see above.
             }
         }
     }

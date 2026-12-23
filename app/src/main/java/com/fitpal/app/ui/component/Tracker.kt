@@ -529,7 +529,7 @@ fun DoneButton(text: String, modifier: Modifier = Modifier) {
 
 /** A secondary action: a glass pill. */
 @Composable
-fun GlassButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun GlassButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, floating: Boolean = false) {
     if (LookState.style == LookStyle.MATERIAL) {
         // Material You: Material's tonal button.
         FilledTonalButton(onClick = onClick, modifier = modifier) { Text(text, maxLines = 1) }
@@ -539,12 +539,13 @@ fun GlassButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     Box(
         modifier = modifier
             .liquidPress(interaction)
-            .glassSoft(RoundedCornerShape(50))
+            // Over a scrolling page it blurs what's behind it, like the meal pills (the app-wide rule, spec 23).
+            .then(if (floating) Modifier.floatingFrost(RoundedCornerShape(50)).clip(RoundedCornerShape(50)) else Modifier.glassSoft(RoundedCornerShape(50)))
             .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = Cream)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = Cream, maxLines = if (floating) 1 else Int.MAX_VALUE, softWrap = !floating)
     }
 }
 

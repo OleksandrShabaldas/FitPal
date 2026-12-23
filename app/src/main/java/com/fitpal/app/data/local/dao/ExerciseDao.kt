@@ -77,10 +77,6 @@ interface ExerciseDao {
     """)
     fun getDailyBurnRange(from: String, to: String): Flow<List<DailyBurnRow>>
 
-    /** Non-reactive total for a date — used by the Trail's catch-up evaluation. */
-    @Query("SELECT COALESCE(SUM(caloriesBurned), 0) FROM exercise_entries WHERE date = :date")
-    suspend fun totalBurnedForDateOnce(date: String): Float
-
     @Query("DELETE FROM exercise_entries WHERE id = :id")
     suspend fun delete(id: Long)
 

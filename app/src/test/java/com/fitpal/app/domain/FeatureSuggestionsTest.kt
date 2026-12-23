@@ -48,16 +48,16 @@ class FeatureSuggestionsTest {
 
     @Test fun spreadOutMealsDontSuggestFasting() {
         val meals = (0 until 6).flatMap { listOf(MealTime(day(it), 7 * 60), MealTime(day(it), 22 * 60)) }
-        assertEquals(Feature.TRAIL, FeatureSuggestions.pick(emptyList(), meals, emptySet(), emptySet())?.feature)
+        assertEquals(Feature.COACH, FeatureSuggestions.pick(emptyList(), meals, emptySet(), emptySet())?.feature)
     }
 
     @Test fun neverWhatsOnOrDismissed() {
         val items = (0 until 5).map { Item(day(it), "Espresso", 30f, null) }
-        val s = FeatureSuggestions.pick(items, emptyList(), setOf(Feature.CAFFEINE), setOf("trail", "coach"))
+        val s = FeatureSuggestions.pick(items, emptyList(), setOf(Feature.CAFFEINE), setOf("coach"))
         assertNull(s)
     }
 
-    @Test fun theCoachComesAfterTheTrail() {
-        assertEquals(Feature.COACH, FeatureSuggestions.pick(emptyList(), emptyList(), setOf(Feature.TRAIL), emptySet())?.feature)
+    @Test fun withNoSignalTheCoachIsNext() {
+        assertEquals(Feature.COACH, FeatureSuggestions.pick(emptyList(), emptyList(), emptySet(), emptySet())?.feature)
     }
 }

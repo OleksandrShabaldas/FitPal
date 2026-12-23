@@ -1,5 +1,7 @@
 package com.fitpal.app.ui.component
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.os.Build
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -218,13 +220,14 @@ fun MealTimeLine(
     modifier: Modifier = Modifier,
     onUsePhotoSuggestion: (() -> Unit)? = null
 ) {
+    val tagOrder = LocalMealTags.current.settings.situation.map { it.name }
     val parts = buildList {
         // No time chosen = it's logged as now: "Today, now"; a chosen one reads "Today 18:31".
         val day = logDate?.let { logDateLabel(it) }
         val time = eatenAt.time?.let { clockLabel(it) }
         add(if (time != null) listOfNotNull(day, time).joinToString(" ") else listOfNotNull(day, "now").joinToString(", "))
         if (eatenAt.isPhotoTime) add("from photo")
-        MealContext.format(tags)?.takeIf { it.isNotBlank() }?.let(::add)
+        MealContext.display(tags, tagOrder)?.let(::add)
     }
     Column(modifier.fillMaxWidth()) {
         Row(
@@ -236,7 +239,7 @@ fun MealTimeLine(
             Spacer(Modifier.width(6.dp))
             Text(
                 parts.joinToString(" · "), style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                color = CreamMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                color = CreamMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
             )
             Spacer(Modifier.width(6.dp))
             Icon(Icons.Default.Edit, contentDescription = "Change when and where", tint = CreamFaint, modifier = Modifier.size(12.dp))
@@ -314,7 +317,10 @@ fun MealDetailsSheet(
     onUsePhotoSuggestion: (() -> Unit)? = null
 ) {
     TrackerSheet(title = "When and where", onDismiss = onDismiss) {
-        MealDetailsPanel(logDate, onPickDay, eatenAt, onPickTime, tags, onToggleTag, onUsePhotoSuggestion)
+        // Several open tags can make this taller than the screen: it scrolls, Done stays.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            MealDetailsPanel(logDate, onPickDay, eatenAt, onPickTime, tags, onToggleTag, onUsePhotoSuggestion)
+        }
         Spacer(Modifier.height(8.dp))
         GoldButton("Done", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
     }

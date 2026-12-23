@@ -5,7 +5,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * A section another screen asked Analytics to open at (e.g. Home's streak with the Trail off opens
+ * A section another screen asked Analytics to open at (e.g. Home's streak opens
  * Habits). Analytics takes it once, scrolls there, and clears it.
  */
 @Singleton

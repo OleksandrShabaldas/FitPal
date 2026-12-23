@@ -293,7 +293,12 @@ object FoodJsonParser {
                 val items = o.optJSONArray("ingredients")
                 val ingredients = (0 until (items?.length() ?: 0)).mapNotNull { j ->
                     val io = items!!.optJSONObject(j) ?: return@mapNotNull null
-                    parseIngredientObject(io)?.let { com.fitpal.app.domain.model.RecipeIngredient(it, io.optBoolean("have", false)) }
+                    parseIngredientObject(io)?.let { 
+                        com.fitpal.app.domain.model.RecipeIngredient(
+                            it, io.optBoolean("have", false),
+                            unit = com.fitpal.app.domain.KitchenUnits.fromAi(io.optString("unit"), io.optDouble("unitGrams", Double.NaN).toFloat())
+                        )
+                    }
                 }
                 if (ingredients.isEmpty()) return@mapNotNull null
                 fun strings(key: String) = o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() } }.orEmpty()

@@ -78,6 +78,11 @@ class CustomFoodViewModel @Inject constructor(
     val eatenAt: StateFlow<com.fitpal.app.domain.model.EatenAt> = eatenAtState.value
     fun pickEatenTime(time: java.time.LocalTime) = eatenAtState.pick(time)
 
+    /** The meal's tags ("Home", "Social > Birthday party"), as on every other logging page (spec 23). */
+    private val _tags = MutableStateFlow<Set<String>>(emptySet())
+    val tags: StateFlow<Set<String>> = _tags
+    fun toggleTag(tag: String) { _tags.value = com.fitpal.app.domain.model.MealContext.toggle(_tags.value, tag) }
+
     /** Caffeine per 100 g/ml read off a snapped label (energy drinks print it); null = not known. */
     private var labelCaffeinePer100: Float? = null
 
@@ -236,7 +241,7 @@ class CustomFoodViewModel @Inject constructor(
                 val ingredient = buildIngredient()
                 mealRepository.logItems(
                     listOf(ingredient), _mealType.value, date = logDateIso(),
-                    meta = com.fitpal.app.data.repository.mealLogMeta(_logDate.value, eatenAtState.current, decision)
+                    meta = com.fitpal.app.data.repository.mealLogMeta(_logDate.value, eatenAtState.current, decision, _tags.value)
                 )
                 // If this was reached from a not-found barcode scan, remember it for next time.
                 barcode?.let { code ->

@@ -1,5 +1,9 @@
 package com.fitpal.app.ui.screen.describe
 
+import com.fitpal.app.ui.component.CombineDish
+import com.fitpal.app.ui.component.CombineSheet
+import com.fitpal.app.ui.component.CombinedUndo
+import com.fitpal.app.ui.component.FpSnackbarHost
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -140,6 +144,17 @@ fun DescribeFoodScreen(
     val results = (phase == AnalysisPhase.RESULTS || phase == AnalysisPhase.SAVING) && state.foods.isNotEmpty()
     val oneDish = state.foods.size == 1
 
+    // "Combine with…" in a dish's ⋯ (spec 23), then Undo above the bottom controls.
+    var combining by remember { mutableStateOf<Int?>(null) }
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    CombinedUndo(state.combinedFrom, snackbar, viewModel::clearCombined) { folded = emptySet(); viewModel.undoCombine(it) }
+    combining?.let { at ->
+        val rows = state.foods.mapIndexed { i, f -> CombineDish(i, f.label, f.totalCalories.toInt(), f.isDrink) }
+        val dish = rows.getOrNull(at)
+        if (dish != null && rows.size > 1) CombineSheet(
+            dish, rows - dish, onPick = { combining = null; folded = emptySet(); viewModel.combineFoods(at, it) }, onDismiss = { combining = null }
+        )
+    }
     if (showDetails) {
         MealDetailsSheet(
             logDate = logDate, onPickDay = { showDatePicker = true },
@@ -336,6 +351,7 @@ fun DescribeFoodScreen(
                                 onRemove = if (oneDish) null else ({ folded = emptySet(); viewModel.removeFood(index) }),
                                 onTotalGramsChanged = { g -> viewModel.scaleFoodToGrams(index, g) },
                                 onAddIngredient = { addIngredientFor = index },
+                                onCombine = if (oneDish) null else ({ combining = index }),
                                 mealPresets = mealPresets,
                                 drinkPresets = drinkPresets,
                                 onToggleSave = if (oneDish) null else ({
@@ -350,6 +366,7 @@ fun DescribeFoodScreen(
                 }
             }
             }) {
+            FpSnackbarHost(snackbar, Modifier.padding(horizontal = 16.dp))
             MealTypePills(mealType, viewModel::setMealType, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
             val analyse = editing || (phase == AnalysisPhase.FAILED && state.onlineFailedReason == null)
             LogBar(

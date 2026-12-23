@@ -1,5 +1,18 @@
 package com.fitpal.app.ui.component
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.ui.Alignment
+import com.fitpal.app.domain.model.MealContext
+import com.fitpal.app.domain.model.TagItem
+import com.fitpal.app.ui.theme.LookState
+import com.fitpal.app.ui.theme.glassSoft
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,7 +51,9 @@ import com.fitpal.app.ui.theme.GoldLight
 data class MealTagLists(
     val settings: TagSettings = TagSettings(),
     /** Add a new tag to a row ([feeling] = the "How you felt" row) at its end. */
-    val add: (name: String, feeling: Boolean) -> Unit = { _, _ -> }
+    val add: (name: String, feeling: Boolean) -> Unit = { _, _ -> },
+    /** Add a new tag inside the situation tag [parent]. */
+    val addInside: (parent: String, name: String) -> Unit = { _, _ -> }
 )
 
 val LocalMealTags = compositionLocalOf { MealTagLists() }
@@ -49,6 +64,9 @@ val LocalMealTags = compositionLocalOf { MealTagLists() }
  * Situation tags); a tag the meal already has that isn't on the list any more (renamed, hidden or deleted)
  * still shows, selected, so it can be taken off. Each row ends with "+ New", which adds a tag to that row
  * and puts it on this meal. Feeds the AI coach, which reads both.
+ *
+ * A picked situation tag that has tags inside it (Social → Birthday party…) opens a panel with them under the row,
+ * one panel per picked tag, so the main tags never move (spec 23). Picking inside is optional.
  *
  * Custom compact pills (not Material's chunky FilterChip) so a row fits tightly and matches the glass look.
  */
@@ -64,9 +82,11 @@ fun MealContextSelector(
     val lists = LocalMealTags.current
     val tags = lists.settings
     var adding by remember { mutableStateOf<Boolean?>(null) } // null = closed, true = a feeling, false = situation
+    var addingInside by remember { mutableStateOf<TagItem?>(null) }
     val known = (tags.situation + tags.feelings).map { it.name.lowercase() }.toSet()
     // Tags on this meal that aren't in either list any more go with the situation row.
-    val strays = selected.filter { it.lowercase() !in known }
+    val strays = selected.filter { MealContext.parentOf(it) == null && it.lowercase() !in known }
+    val still = LookState.appearance.reduceMotion
 
     androidx.compose.foundation.layout.Column(modifier.fillMaxWidth()) {
         TagRow(
@@ -74,6 +94,28 @@ fun MealContextSelector(
             selected = selected, onToggle = onToggle,
             canAdd = tags.situation.size < TagSettings.MAX_PER_ROW, onAdd = { adding = false }
         )
+        (tags.situation + strays.map { TagItem(it) }).forEach { main ->
+            // What the meal has inside this tag that the list doesn't show any more (renamed, hidden, deleted) stays, picked.
+            val picked = selected.filter { MealContext.parentOf(it) == main.name }.map(MealContext::nameOf)
+            val names = main.shownInside + picked.filter { it !in main.shownInside }
+            AnimatedVisibility(
+                visible = main.name in selected && names.isNotEmpty(),
+                enter = if (still) EnterTransition.None else expandVertically(tween(200), expandFrom = Alignment.Top) + fadeIn(tween(200)),
+                exit = if (still) ExitTransition.None else shrinkVertically(tween(160), shrinkTowards = Alignment.Top) + fadeOut(tween(120))
+            ) {
+                androidx.compose.foundation.layout.Column(
+                    Modifier.padding(top = 8.dp).fillMaxWidth().glassSoft(RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text(main.name, style = MaterialTheme.typography.labelMedium, color = CreamMuted, maxLines = 1)
+                    Spacer(Modifier.height(8.dp))
+                    TagRow(
+                        names = names, selected = picked.toSet(), onToggle = { onToggle(MealContext.inside(main.name, it)) },
+                        canAdd = main.inside.size < TagSettings.MAX_PER_ROW && tags.situation.any { it.name == main.name },
+                        onAdd = { addingInside = main }
+                    )
+                }
+            }
+        }
         if (feelingsLabel != null) {
             Spacer(Modifier.height(10.dp))
             feelingsLabel()
@@ -86,9 +128,22 @@ fun MealContextSelector(
         }
     }
 
+    addingInside?.let { main ->
+        NewTagSheet(
+            title = "New tag in ${main.name}", example = "e.g. Game night",
+            canUse = main::canAddInside,
+            onAdd = { name ->
+                lists.addInside(main.name, name)
+                val tag = MealContext.inside(main.name, name)
+                if (tag !in selected) onToggle(tag)
+                addingInside = null
+            },
+            onDismiss = { addingInside = null }
+        )
+    }
     adding?.let { feeling ->
         NewTagSheet(
-            feeling = feeling,
+            title = if (feeling) "New feeling" else "New tag", example = if (feeling) "e.g. Anxious" else "e.g. Gym day",
             canUse = tags::canAdd,
             onAdd = { name ->
                 lists.add(name, feeling)
@@ -131,16 +186,16 @@ private fun NewChip(onClick: () -> Unit) {
 
 /** A small sheet to name a new tag; it joins the end of its row (and the list in Settings). */
 @Composable
-private fun NewTagSheet(feeling: Boolean, canUse: (String) -> Boolean, onAdd: (String) -> Unit, onDismiss: () -> Unit) {
+private fun NewTagSheet(title: String, example: String, canUse: (String) -> Boolean, onAdd: (String) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
-    val clean = name.trim()
+    val clean = TagSettings.clean(name)
     val ok = canUse(clean)
-    TrackerSheet(title = if (feeling) "New feeling" else "New tag", onDismiss = onDismiss) {
+    TrackerSheet(title = title, onDismiss = onDismiss) {
         androidx.compose.material3.OutlinedTextField(
             value = name,
             onValueChange = { if (it.length <= TagSettings.MAX_NAME) name = it },
             label = { Text("Name") },
-            placeholder = { Text(if (feeling) "e.g. Anxious" else "e.g. Gym day") },
+            placeholder = { Text(example) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth()

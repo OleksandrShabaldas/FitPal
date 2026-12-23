@@ -71,10 +71,7 @@ internal fun FeaturesSection(viewModel: SettingsViewModel, onOpenCategory: (Stri
                     FpSwitch(
                         checked = isOn,
                         onCheckedChange = { turnOn ->
-                            // The Trail has nothing to set up; the rest open their setup first.
-                            if (!turnOn) viewModel.turnFeatureOff(feature)
-                            else if (feature == Feature.TRAIL) viewModel.turnFeatureOn(feature, viewModel.featureSetup())
-                            else settingUp = feature
+                            if (!turnOn) viewModel.turnFeatureOff(feature) else settingUp = feature
                         }
                     )
                 }

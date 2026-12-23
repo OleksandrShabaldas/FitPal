@@ -65,7 +65,6 @@ import com.fitpal.app.ui.screen.describe.DescribeFoodScreen
 import com.fitpal.app.ui.screen.exercise.DescribeExerciseScreen
 import com.fitpal.app.ui.screen.exercise.ExerciseDetailScreen
 import com.fitpal.app.ui.screen.gallery.GalleryFoodDetailScreen
-import com.fitpal.app.ui.screen.trail.TrailScreen
 import com.fitpal.app.ui.screen.home.HomeScreen
 import com.fitpal.app.ui.screen.search.SearchScreen
 import com.fitpal.app.ui.screen.manual.ManualEntryScreen
@@ -85,7 +84,6 @@ private fun com.fitpal.app.domain.model.NavTab.route(): String = when (this) {
     com.fitpal.app.domain.model.NavTab.ANALYTICS -> Screen.Analytics.route
     com.fitpal.app.domain.model.NavTab.COACH -> Screen.Coach.route
     com.fitpal.app.domain.model.NavTab.COLLECTION -> Screen.Collection.route
-    com.fitpal.app.domain.model.NavTab.TRAIL -> Screen.Trail.route
     com.fitpal.app.domain.model.NavTab.SETTINGS -> Screen.Settings.route
 }
 
@@ -262,7 +260,6 @@ fun FitPalNavHost(
                     onOpenReview = { period, key ->
                         navController.navigate(Screen.AiReview.buildRoute(period, key))
                     },
-                    onOpenTrail = { navController.navigate(Screen.Trail.route) },
                     onOpenAnalytics = { navTo(Screen.Analytics.route) },
                     onOpenPlannedMeal = { id -> navController.navigate(Screen.PlannedMeal.buildRoute(id)) },
                     onLogExercise = { navController.navigate(Screen.LogExercise.route) },
@@ -642,10 +639,6 @@ fun FitPalNavHost(
                 )
             ) {
                 AiReviewScreen(onBack = safeBack)
-            }
-
-            composable(Screen.Trail.route) {
-                TrailScreen(onBack = safeBack)
             }
 
             composable(Screen.LogExercise.route) {

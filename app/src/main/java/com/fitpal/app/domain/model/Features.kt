@@ -17,7 +17,6 @@ enum class Feature(
     FASTING("fasting", "Fasting", "An eating window, and a timer that keeps you to it", "fasting"),
     CAFFEINE("caffeine", "Caffeine", "What's still in you, and when it'll let you sleep", "caffeine"),
     LIMITS("limits", "Food limits", "A daily cap for treats, with a heads-up as you get close", "rules"),
-    TRAIL("trail", "The Trail", "A garden that grows as you log, with challenges to claim", null),
     COACH("coach", "AI coach", "Daily and weekly overviews that ask about the why", "ai"),
     PLANNER("planner", "Meal planner", "Complete recipes that fit your day, to log or schedule", null);
 

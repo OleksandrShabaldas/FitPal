@@ -92,7 +92,9 @@ data class MealUiState(
     /** One-shot confirmation after "copy to another day" — a toast, then cleared. */
     val copyConfirmation: String? = null,
     /** One-shot after moving the meal to another day: the day it came from, for the Undo bar; then cleared. */
-    val movedFrom: LocalDate? = null
+    val movedFrom: LocalDate? = null,
+    /** One-shot after combining dishes: the dishes as they were, for the Undo bar; then cleared. */
+    val combinedFrom: List<MealLogItemEntity>? = null
 ) {
     /** Every tag on this meal, both rows. */
     val tags: Set<String> get() = com.fitpal.app.domain.model.MealContext.parse(context) + com.fitpal.app.domain.model.MealContext.parse(feelings)
@@ -267,6 +269,20 @@ class MealViewModel @Inject constructor(
             _uiState.update { it.copy(date = date, movedFrom = if (undo) null else from) }
         }
     }
+
+    /** "Combine with…" (spec 23): [others] become part of [itemId]. A whole named meal becomes one dish with that name. */
+    fun combineDishes(itemId: Long, others: List<Long>) {
+        val state = _uiState.value
+        val name = state.mealName?.takeIf { others.size == state.dishes.size - 1 }
+        viewModelScope.launch {
+            val before = mealRepository.combineItems(itemId, others, name) ?: return@launch
+            _uiState.update { it.copy(combinedFrom = before) }
+        }
+    }
+
+    fun undoCombine(items: List<MealLogItemEntity>) { viewModelScope.launch { mealRepository.restoreItems(items) } }
+
+    fun clearCombined() = _uiState.update { it.copy(combinedFrom = null) }
 
     fun clearMoved() = _uiState.update { it.copy(movedFrom = null) }
 

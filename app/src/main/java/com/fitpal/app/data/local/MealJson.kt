@@ -35,6 +35,7 @@ object MealJson {
         .put("allergens", JSONArray(r.allergens.toList()))
         .put("base", JSONArray(r.ingredients.map { it.baseGrams?.toDouble() ?: -1.0 }))
         .put("added", JSONArray(r.ingredients.map { it.added }))
+        .put("units", JSONArray(r.ingredients.map { ri -> ri.unit?.let { JSONObject().put("word", it.word).put("grams", it.grams.toDouble()) } ?: JSONObject() }))
         .put("removed", JSONArray(r.removed)).put("plannedKcal", r.plannedKcal.toDouble()).put("bound", r.bound)
         .toString()
 
@@ -47,6 +48,7 @@ object MealJson {
             val have = o.optJSONArray("have")
             val base = o.optJSONArray("base")
             val added = o.optJSONArray("added")
+            val units = o.optJSONArray("units")
             com.fitpal.app.domain.model.PlannedRecipe(
                 name = o.optString("name"),
                 mealType = o.optString("mealType"),
@@ -58,7 +60,8 @@ object MealJson {
                 whyItFits = o.optString("whyItFits"),
                 ingredients = ingredients.mapIndexed { i, ing -> com.fitpal.app.domain.model.RecipeIngredient(
                     ing, have?.optBoolean(i, false) ?: false,
-                    baseGrams = base?.optDouble(i, -1.0)?.toFloat()?.takeIf { it > 0f }, added = added?.optBoolean(i, false) ?: false
+                    baseGrams = base?.optDouble(i, -1.0)?.toFloat()?.takeIf { it > 0f }, added = added?.optBoolean(i, false) ?: false,
+                    unit = units?.optJSONObject(i)?.takeIf { it.has("word") }?.let { com.fitpal.app.domain.KitchenUnits.fromAi(it.optString("word"), it.optDouble("grams").toFloat()) }
                 ) },
                 // Plain strings before 2.15, step objects since (docs/redesign/14).
                 steps = com.fitpal.app.domain.model.RecipeStep.listFrom(o.optJSONArray("steps")),

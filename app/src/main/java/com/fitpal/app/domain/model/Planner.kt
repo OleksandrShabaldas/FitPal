@@ -104,7 +104,9 @@ data class RecipeIngredient(
     /** Its grams when the steps were written: what their amounts scale from ([com.fitpal.app.domain.RecipeAmounts]). */
     val baseGrams: Float? = null,
     /** Added by the user afterwards, so no step mentions it. */
-    val added: Boolean = false
+    val added: Boolean = false,
+    /** How you'd count it ("3×", "2 tbsp"), from the AI or the recipe's steps; null = the built-in table ([com.fitpal.app.domain.KitchenUnits]). */
+    val unit: com.fitpal.app.domain.KitchenUnit? = null
 )
 
 /**

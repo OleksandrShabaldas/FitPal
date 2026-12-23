@@ -1,5 +1,10 @@
 package com.fitpal.app.ui.screen.custom
 
+import com.fitpal.app.ui.component.FloatingBottomBox
+import com.fitpal.app.ui.component.LogBar
+import com.fitpal.app.ui.component.MealDetailsSheet
+import com.fitpal.app.ui.component.MealTimeLine
+import com.fitpal.app.ui.component.MealTypePills
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -87,6 +92,8 @@ fun CustomFoodScreen(
     val fastingGuard = rememberFastingGuard()
     var showDatePicker by remember { mutableStateOf(false) }
     var showLabelCamera by remember { mutableStateOf(false) }
+    var showDetails by remember { mutableStateOf(false) }
+    val tags by viewModel.tags.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val labelPickScope = rememberCoroutineScope()
     // Pick a photo of the nutrition label from the gallery, then read it exactly like a fresh snap.
@@ -116,15 +123,27 @@ fun CustomFoodScreen(
         )
     }
 
+    if (showDetails) {
+        MealDetailsSheet(
+            logDate = logDate, onPickDay = { showDatePicker = true },
+            eatenAt = eatenAt, onPickTime = viewModel::pickEatenTime,
+            tags = tags, onToggleTag = viewModel::toggleTag,
+            onDismiss = { showDetails = false }
+        )
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
     GradientBackdrop(theme = BackdropTheme.TODAY) {
         Column(modifier = Modifier.fillMaxSize()) {
             GlassTopBar(title = "Custom food", onBack = onBack)
 
+            // The meal page's bottom: the pills and the Log bar float over the form (spec 23).
+            FloatingBottomBox(Modifier.weight(1f).fillMaxWidth(), content = { fade, bottomPad ->
             Column(
-                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                modifier = Modifier.fillMaxSize().then(fade).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomPad),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                MealTimeLine(logDate, eatenAt, tags, onClick = { showDetails = true })
                 Text(
                     "Type in a food and its values for the amount you ate. Only a name and calories are required.",
                     style = MaterialTheme.typography.bodyMedium, color = CreamMuted
@@ -194,30 +213,21 @@ fun CustomFoodScreen(
                     Text(if (state.savedToGallery) "Saved to collection" else "Save to collection")
                 }
             }
-
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MealTypeSelector(selected = mealType, onSelected = viewModel::setMealType)
-                OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Logging to: ${logDateLabel(logDate)}")
-                }
-                com.fitpal.app.ui.component.EatenAtChip(eatenAt = eatenAt, onPick = viewModel::pickEatenTime)
-                Button(
-                    onClick = {
+            }) {
+                MealTypePills(mealType, viewModel::setMealType, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+                LogBar(
+                    totalKcal = (state.calories.toFloatOrNull() ?: 0f).toInt(),
+                    status = if (state.isSaving) "Saving…" else null,
+                    actionLabel = "Log food",
+                    actionEnabled = state.canSave && !state.isSaving,
+                    onAction = {
                         fastingGuard.attempt(
                             isForToday = logDate == java.time.LocalDate.now(),
                             eatenAt = eatenAt.time,
                             intake = viewModel.fastingIntake()
                         ) { decision -> viewModel.log(decision) }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = state.canSave && !state.isSaving
-                ) {
-                    Icon(Icons.Default.Check, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (state.isSaving) "Saving…" else "Log food")
-                }
+                    }
+                )
             }
         }
     }

@@ -30,9 +30,13 @@ object FoodPrompts {
         dish's total. Include the ingredients that genuinely define the dish (e.g. okroshka =
         potatoes, cucumber, radish, boiled egg, ham or sausage, fresh dill and spring onion, and a
         kvass or kefir base). Inside a dish's items, NEVER list cooking water, cooking alcohol, or
-        anything not actually eaten. Things the user names separately are separate foods ("fish and
-        chips with a side salad" = "Fish and chips" + "Side salad"); a sauce or dressing they mention
-        is an item INSIDE the dish it comes with. A ready-made sauce, dressing, condiment, cheese or
+        anything not actually eaten. Foods that go together in one bowl or on one plate are ONE dish, even
+        when the user lists them with commas: "cottage cheese, sour cream, chocolate dressing" = ONE food
+        with three items, named as a person would say it ("Cottage cheese with sour cream & chocolate
+        dressing"); "chicken, rice and broccoli" = ONE food. Split ONLY when the words clearly say it was
+        served apart: a side ("with a side salad"), another course ("then"), or a dessert. "Fish and chips
+        with a side salad" = "Fish and chips" + "Side salad"; "soup, then cake" = two foods. When unsure,
+        ONE dish. Drinks are always their own food. A sauce or dressing is an item INSIDE the dish it comes with. A ready-made sauce, dressing, condiment, cheese or
         bread is ONE item named as itself ("Tartar sauce"), never split into its recipe. Anything that is drunk — water, coffee, tea, juice, soda, energy drinks, milk, kefir, smoothies, shakes (protein shakes too), beer, wine, cocktails — is a DRINK: "isDrink":true, amount in ml. If the user states a total weight (e.g.
         "650g"), make the item weights sum to it.
         Then give EVERY dish with 2 or more items a "choices" array with AT LEAST ONE choice (at most
@@ -73,9 +77,13 @@ object FoodPrompts {
           whose "items" are its REAL defining ingredients with DIFFERENT realistic weights that sum
           to the dish total. Match a stated total weight. Never add cooking water or cooking alcohol
           as a dish's item.
-        - Things the user names separately are separate foods ("fish and chips with a side salad" =
-          "Fish and chips" + "Side salad"). A sauce or dressing they mention is an item INSIDE the
-          dish it comes with. A ready-made product (sauce, dressing, condiment, cheese, bread) is ONE
+        - ONE dish unless the words say otherwise: foods that go together in one bowl or on one plate are one
+          food, also when listed with commas ("cottage cheese 250 g, sour cream, chocolate dressing" = one
+          food with those three items; "chicken, rice and broccoli" = one food). Name it as a person would
+          ("Cottage cheese with sour cream & chocolate dressing"). Split only for what was clearly served
+          apart: a side ("fish and chips with a side salad" = "Fish and chips" + "Side salad"), another
+          course ("soup, then ..."), or a dessert. When unsure, one dish. Every drink is its own food.
+        - A sauce or dressing is an item INSIDE the dish it comes with. A ready-made product (sauce, dressing, condiment, cheese, bread) is ONE
           item named as itself ("Tartar sauce"), never split into its recipe.
         - Anything that is drunk — water, coffee, tea, juice, soda, energy drinks, milk, kefir, smoothies, shakes (protein shakes too), beer, wine, cocktails — is a DRINK: "isDrink":true, amount in ml.
         - "choices": EVERY dish with 2 or more items gets AT LEAST ONE (up to 3, most important
@@ -235,7 +243,9 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
         Each food is one DISH: {"name","isDrink","grams","items":[ item objects ],"choices":[]}.
         - A dish is what you'd order or serve on its own: a main, a side (fries, rice, a side salad), a
           dessert, a bread basket. Fish and chips with a side salad = two foods, "Fish and chips" and
-          "Side salad". Every drink is its own food.
+          "Side salad". Foods sharing one bowl or plate that are eaten together (a cottage cheese bowl with
+          sour cream and dressing; chicken with rice and broccoli) are ONE dish with those items. When
+          unsure whether it's one dish or several, make it one. Every drink is its own food.
         - Name cooked or assembled dishes by their REAL name ("Okroshka", "Caesar salad", "Pad Thai")
           with their true ingredients in "items".
         - Sauces, dressings, dips, toppings and garnishes go INSIDE the dish they're served with, as one
@@ -290,7 +300,8 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
             Look at THIS photo. These items were found on the plate: $names.
             Use BOTH the photo and this list to name the actual DISHES. A dish is what you'd order or
             serve on its own: a main, a side (fries, rice, a side salad), a dessert. Fish and chips with
-            a side salad = TWO dishes. Sauces, dips and toppings belong INSIDE the dish they come with.
+            a side salad = TWO dishes. Foods eaten together from one bowl or plate (chicken with rice and
+            broccoli) = ONE dish. When unsure, ONE dish. Sauces, dips and toppings belong INSIDE the dish they come with.
             Give ONE entry per separate dish, with "items" = exactly which of the listed items belong to it
             (copy their names; every listed item in one dish). If it's all one dish, give one entry and put
             1-2 other likely names for it in "also" (e.g. a round base with dough, cheese, ham and
@@ -404,6 +415,9 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
               helped, so let's try something different.").
             - A situation tag or feeling on a meal is what happened. Work from it; never offer a different cause for that
               meal (no "low fibre left you hungry" for a snack tagged Social or On the go).
+            - "Social: Christmas dinner" is a kind of situation, then the exact occasion. Coach the occasion: a yearly
+              celebration, wedding or birthday is a one-off to enjoy, not a pattern to fix; a repeating one (Movie night,
+              At my desk, In front of a screen) is a setting where a small plan helps. A pattern needs several meals with it.
             PRIORITIES — lead with the biggest story:
             - Decide what mattered most for their goal this $scope, starting from WHAT STOOD OUT. A meal far bigger
               than usual, an over-budget day, eating after the budget was used up, or a broken fast outranks a protein
@@ -785,7 +799,7 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
     // ---- The meal planner (docs/redesign/10). Online and on-device get their own prompts, as everywhere. ----
 
     private const val PLAN_ITEM_EXAMPLE =
-        """{"name":"Salmon fillet","grams":150,"have":true,"kcalPer100g":208,"proteinPer100g":20,"fatPer100g":13,"carbsPer100g":0,"fiberPer100g":0,"waterMlPer100":0,"vitA":40,"vitC":0,"vitD":11,"calcium":9,"iron":0.3,"potassium":363,"sodium":59,"b12":3.2,"folate":25,"b6":0.6,"magnesium":27,"zinc":0.4,"vitE":3.6,"caffeine":0}"""
+        """{"name":"Salmon fillet","grams":150,"unit":"piece","unitGrams":150,"have":true,"kcalPer100g":208,"proteinPer100g":20,"fatPer100g":13,"carbsPer100g":0,"fiberPer100g":0,"waterMlPer100":0,"vitA":40,"vitC":0,"vitD":11,"calcium":9,"iron":0.3,"potassium":363,"sodium":59,"b12":3.2,"folate":25,"b6":0.6,"magnesium":27,"zinc":0.4,"vitE":3.6,"caffeine":0}"""
 
     private fun planShape(mealTypes: List<String>) = """
         Reply with ONLY this JSON:
@@ -812,7 +826,10 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
         - Real, appetising dishes they'd actually like (use what they love and eat often; vary from recent meals).
         - Ingredients are for the portion ONE person eats ("servings" says how many portions the recipe makes).
           Each item: real grams for that portion and honest per-100 g nutrition; "have": true when it's from
-          what they have. List cooking oil with its grams. Sauces and dressings bought ready-made stay one item.
+          what they have. "unit": how a person counts it in the kitchen (piece, slice, clove, tbsp, tsp or pinch) and
+          "unitGrams": what ONE of those weighs (egg: piece, 50; bread: slice, 30; sour cream: tbsp, 15; salt: pinch,
+          0.5); "unit":"" for food you'd weigh (cottage cheese, rice, berries). Never cups. The same units and weights
+          as in the steps. List cooking oil with its grams. Sauces and dressings bought ready-made stay one item.
         - Steps a beginner can follow without guessing, in order, grouped by "phase": prep (wash, chop,
           measure, marinate, preheat), cook, serve. Each step: a 2-5 word "title" and a full "text" that
           says HOW MUCH (spoons with grams in brackets: "1 tsp (5 g) paprika", "1 tbsp (10 g) oil"),
@@ -847,6 +864,8 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
         5. Ingredient amounts are for ONE person's portion. Give each ingredient its grams and its
            nutrition per 100 g (kcal, protein, fat, carbs, fibre, and the vitamins and minerals).
            Mark "have": true for ingredients from their list, false for ones to buy.
+           "unit" is how you count it: piece, slice, clove, tbsp, tsp or pinch, and "unitGrams" is the weight of
+           ONE (egg: "piece", 50. Oil: "tbsp", 14). Use "unit":"" for food you weigh, like rice.
         6. Steps: 5 to 10 steps in order, each with "phase" (prep, cook or serve), a short "title" and a
            "text" that says how much (spoons with grams, like "1 tbsp (10 g) oil"), how hot (low, medium or
            high, or °C for the oven), how long, and how to tell it is done. "uses" lists that step's

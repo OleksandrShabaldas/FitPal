@@ -390,6 +390,14 @@ interface MealLogDao {
     @Query("DELETE FROM meal_log_items WHERE id = :id")
     suspend fun deleteItem(id: Long)
 
+    /** [save] in place of itself and the [delete]d ones, then [finish], in one step: nothing in between is ever shown. */
+    @Transaction
+    suspend fun replaceItems(save: MealLogItemEntity, delete: List<Long>, finish: suspend () -> Unit) {
+        insertItems(listOf(save))
+        delete.forEach { deleteItem(it) }
+        finish()
+    }
+
     /** Save (or clear) cached AI insights for an item. */
     @Query("UPDATE meal_log_items SET insightsJson = :insightsJson, insightsGeneratedAt = :generatedAt WHERE id = :id")
     suspend fun updateInsights(id: Long, insightsJson: String?, generatedAt: Long)

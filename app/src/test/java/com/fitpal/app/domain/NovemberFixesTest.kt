@@ -52,9 +52,9 @@ class NovemberFixesTest {
     }
 
     @Test
-    fun defaultDrinksAreTheSevenSortedLowToHigh() {
+    fun defaultDrinksAreSortedLowToHigh() {
         assertEquals(
-            listOf("Green tea", "Black tea", "Espresso", "Latte / cappuccino", "Red Bull", "Double espresso", "Monster"),
+            listOf("Green tea", "Cola Zero", "Black tea", "Espresso", "Latte / cappuccino", "Red Bull", "Double espresso", "Monster"),
             Caffeine.DEFAULT_DRINKS.map { it.label }
         )
         assertEquals(63, Caffeine.DEFAULT_DRINKS.first { it.label == "Latte / cappuccino" }.mg)

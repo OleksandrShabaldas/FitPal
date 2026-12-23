@@ -536,6 +536,15 @@ class SettingsRepository @Inject constructor(
         _caffeineDrinks.value = clean
     }
 
+    /** Once per install: Cola Zero joins a list saved before it was built in (spec 23). Deleting it later sticks. */
+    fun migrateColaZero() {
+        if (prefs.getBoolean(KEY_COLA_ZERO_ADDED, false)) return
+        val zero = com.fitpal.app.domain.Caffeine.COLA_ZERO
+        val names = setOf("cola zero", "coke zero", "coca-cola zero", "coca cola zero")
+        if (_caffeineDrinks.value.none { it.label.trim().lowercase() in names }) setCaffeineDrinks(_caffeineDrinks.value + zero)
+        prefs.edit().putBoolean(KEY_COLA_ZERO_ADDED, true).apply()
+    }
+
     private val _caffeineQuickDrinks = MutableStateFlow(
         prefs.getString(KEY_CAFFEINE_QUICK, null)?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }
             ?: com.fitpal.app.domain.Caffeine.DEFAULT_QUICK_DRINKS
@@ -738,15 +747,6 @@ class SettingsRepository @Inject constructor(
     init { applyClockFormat() }
 
     // --- Optional features (docs/redesign/06) ---
-
-    private val _trailEnabled = MutableStateFlow(prefs.getBoolean(KEY_TRAIL_ENABLED, true))
-    /** The Trail (garden, challenges): on unless turned off. Off = no tab, no badge on the streak. */
-    val trailEnabled: StateFlow<Boolean> = _trailEnabled
-
-    fun setTrailEnabled(on: Boolean) {
-        prefs.edit().putBoolean(KEY_TRAIL_ENABLED, on).apply()
-        _trailEnabled.value = on
-    }
 
     private val _dismissedSuggestions = MutableStateFlow(
         prefs.getStringSet(KEY_DISMISSED_SUGGESTIONS, emptySet())?.toSet() ?: emptySet()
@@ -1398,6 +1398,7 @@ class SettingsRepository @Inject constructor(
         private const val KEY_CAFFEINE_HALF_LIFE = "caffeine_half_life_h"
         private const val KEY_CAFFEINE_DRINKS = "caffeine_drinks"
         private const val KEY_CAFFEINE_QUICK = "caffeine_quick_drinks"
+        private const val KEY_COLA_ZERO_ADDED = "cola_zero_added"
         private const val KEY_CAFFEINE_PLANNER_OPEN = "caffeine_planner_open"
         private const val KEY_WEIGH_IN_WIFI_ONLY = "weigh_in_wifi_only"
         private const val KEY_WEIGHT_BREAKDOWN_OPEN = "weight_breakdown_open"
@@ -1414,7 +1415,6 @@ class SettingsRepository @Inject constructor(
         private const val KEY_HOME_STRIP_MIGRATED = "home_strip_migrated"
         private const val KEY_ANALYTICS_TILES_MIGRATED = "analytics_tiles_off_migrated"
         private const val KEY_ANALYTICS_COLLAPSED = "analytics_collapsed"
-        private const val KEY_TRAIL_ENABLED = "trail_enabled"
         private const val KEY_CLOCK_24H = "clock_24h"
         private const val KEY_COACH_ENABLED = "coach_enabled"
         private const val KEY_PLANNER_ENABLED = "planner_enabled"

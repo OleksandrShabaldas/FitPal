@@ -67,8 +67,6 @@ sealed class Screen(val route: String) {
     }
     data object MyPlans : Screen("my_plans")
     data object MyRecipes : Screen("my_recipes")
-    /** "The Trail" — the motivation game (see GAME_DESIGN.md). Replaced the old garden. */
-    data object Trail : Screen("trail")
     data object Settings : Screen("settings")
     data object ModelSetup : Screen("model_setup")
 

@@ -25,7 +25,6 @@ class ExerciseRepository @Inject constructor(
     fun getTotalBurnedForDate(date: String): Flow<Float> = exerciseDao.getTotalBurnedForDate(date)
     fun getDailyBurnRange(from: String, to: String): Flow<List<DailyBurnRow>> =
         exerciseDao.getDailyBurnRange(from, to)
-    suspend fun totalBurnedOnce(date: String): Float = exerciseDao.totalBurnedForDateOnce(date)
 
     /** Log an activity. Calories are derived from MET × weight × time. */
     suspend fun logExercise(

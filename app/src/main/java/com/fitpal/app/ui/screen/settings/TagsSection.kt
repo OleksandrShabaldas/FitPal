@@ -1,5 +1,9 @@
 package com.fitpal.app.ui.screen.settings
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.fitpal.app.ui.component.GoldButton
+import com.fitpal.app.ui.component.TrackerSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +55,8 @@ import sh.calvin.reorderable.ReorderableColumn
  * Settings → Logging & meal times → Situation tags (the 17 Nov review, #4): the two rows of tags a meal can
  * carry — where and who with, and how you felt. Drag the handle to reorder, tap a name to rename it (new meals
  * only; a meal keeps the words it was logged with), the eye hides a tag from the panel, × deletes one of your
- * own (built-in tags can only be hidden). Up to [TagSettings.MAX_PER_ROW] per row.
+ * own (built-in tags can only be hidden). Under each situation tag, what's inside it ("Birthday party, Movie night…") opens a
+ * sheet with the same list for those (spec 23), your own tags included. Up to [TagSettings.MAX_PER_ROW] per row.
  */
 @Composable
 internal fun TagsSection(viewModel: SettingsViewModel) {
@@ -59,6 +64,7 @@ internal fun TagsSection(viewModel: SettingsViewModel) {
     var renaming by remember { mutableStateOf<Pair<Boolean, TagItem>?>(null) }  // (feeling?, tag)
     var adding by remember { mutableStateOf<Boolean?>(null) }                    // feeling?
 
+    var insideOf by remember { mutableStateOf<String?>(null) }                   // the situation tag whose inside tags are open
     fun row(feeling: Boolean) = if (feeling) tags.feelings else tags.situation
     fun save(feeling: Boolean, list: List<TagItem>) =
         viewModel.setTagSettings(if (feeling) tags.copy(feelings = list) else tags.copy(situation = list))
@@ -79,7 +85,8 @@ internal fun TagsSection(viewModel: SettingsViewModel) {
                 onMove = { from, to -> save(feeling, row(feeling).toMutableList().apply { add(to, removeAt(from)) }) },
                 onRename = { renaming = feeling to it },
                 onToggleHidden = { t -> save(feeling, row(feeling).map { if (it.name == t.name) it.copy(hidden = !it.hidden) else it }) },
-                onDelete = { t -> save(feeling, row(feeling).filterNot { it.name == t.name }) }
+                onDelete = { t -> save(feeling, row(feeling).filterNot { it.name == t.name }) },
+                onInside = if (feeling) null else ({ insideOf = it.name })
             )
             if (row(feeling).size < TagSettings.MAX_PER_ROW) {
                 Text(
@@ -90,6 +97,13 @@ internal fun TagsSection(viewModel: SettingsViewModel) {
         }
     }
 
+    tags.situation.firstOrNull { it.name == insideOf }?.let { main ->
+        InsideTagsSheet(
+            main = main,
+            onSave = { list -> save(false, tags.situation.map { if (it.name == main.name) it.copy(inside = list) else it }) },
+            onDismiss = { insideOf = null }
+        )
+    }
     renaming?.let { (feeling, tag) ->
         RenameDialog(
             currentName = tag.name,
@@ -97,7 +111,7 @@ internal fun TagsSection(viewModel: SettingsViewModel) {
             label = "Tag",
             hint = "Meals already logged keep the name they have.",
             onConfirm = { name ->
-                val clean = name.trim().take(TagSettings.MAX_NAME)
+                val clean = TagSettings.clean(name)
                 val taken = (tags.situation + tags.feelings).any { it.name.equals(clean, ignoreCase = true) && !it.name.equals(tag.name, ignoreCase = true) }
                 if (clean.isNotEmpty() && !taken) save(feeling, row(feeling).map { if (it.name == tag.name) it.copy(name = clean) else it })
                 renaming = null
@@ -112,12 +126,63 @@ internal fun TagsSection(viewModel: SettingsViewModel) {
             label = "Tag",
             placeholder = if (feeling) "e.g. Anxious" else "e.g. Gym day",
             onConfirm = { name ->
-                if (tags.canAdd(name)) save(feeling, (row(feeling) + TagItem(name.trim())).take(TagSettings.MAX_PER_ROW))
+                if (tags.canAdd(name)) save(feeling, (row(feeling) + TagItem(TagSettings.clean(name))).take(TagSettings.MAX_PER_ROW))
                 adding = null
             },
             onDismiss = { adding = null }
         )
     }
+}
+
+/** The tags inside one situation tag: the same list as the main tags, in a sheet. */
+@Composable
+private fun InsideTagsSheet(main: TagItem, onSave: (List<TagItem>) -> Unit, onDismiss: () -> Unit) {
+    var renaming by remember { mutableStateOf<TagItem?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    val list = main.inside
+    TrackerSheet(title = "Inside ${main.name}", onDismiss = onDismiss) {
+        Text(
+            if (list.isEmpty()) "Nothing here yet. What you add shows on a meal when you pick ${main.name}."
+            else "These show on a meal when you pick ${main.name}.",
+            style = MaterialTheme.typography.bodySmall, color = CreamMuted
+        )
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            TagList(
+                items = list,
+                onMove = { from, to -> onSave(list.toMutableList().apply { add(to, removeAt(from)) }) },
+                onRename = { renaming = it },
+                onToggleHidden = { t -> onSave(list.map { if (it.name == t.name) it.copy(hidden = !it.hidden) else it }) },
+                onDelete = { t -> onSave(list.filterNot { it.name == t.name }) }
+            )
+            if (list.size < TagSettings.MAX_PER_ROW) {
+                Text(
+                    "+ Add a tag", style = MaterialTheme.typography.labelLarge, color = GoldLight,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { adding = true }.padding(vertical = 12.dp, horizontal = 4.dp)
+                )
+            }
+        }
+        GoldButton("Done", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+    }
+    renaming?.let { tag ->
+        RenameDialog(
+            currentName = tag.name, title = "Rename this tag", label = "Tag", hint = "Meals already logged keep the name they have.",
+            onConfirm = { name ->
+                val clean = TagSettings.clean(name)
+                val taken = list.any { it.name != tag.name && it.name.equals(clean, ignoreCase = true) }
+                if (clean.isNotEmpty() && !taken) onSave(list.map { if (it.name == tag.name) it.copy(name = clean) else it })
+                renaming = null
+            },
+            onDismiss = { renaming = null }
+        )
+    }
+    if (adding) RenameDialog(
+        currentName = "", title = "New tag in ${main.name}", label = "Tag", placeholder = "e.g. Game night",
+        onConfirm = { name ->
+            if (main.canAddInside(name)) onSave(list + TagItem(TagSettings.clean(name)))
+            adding = false
+        },
+        onDismiss = { adding = false }
+    )
 }
 
 /** One row's tags, reorderable by their handles (sh.calvin.reorderable tracks the finger and settles the drop). */
@@ -127,7 +192,9 @@ private fun TagList(
     onMove: (from: Int, to: Int) -> Unit,
     onRename: (TagItem) -> Unit,
     onToggleHidden: (TagItem) -> Unit,
-    onDelete: (TagItem) -> Unit
+    onDelete: (TagItem) -> Unit,
+    /** Open what's inside a tag; null = these can't hold any. */
+    onInside: ((TagItem) -> Unit)? = null
 ) {
     val haptics = LocalHapticFeedback.current
     ReorderableColumn(
@@ -137,12 +204,12 @@ private fun TagList(
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) { _, tag, dragging ->
         key(tag.name) {
-            Row(
+            Column(
                 Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .then(if (dragging) Modifier.background(filmColor(0.10f)) else Modifier),
-                verticalAlignment = Alignment.CenterVertically
+                    .then(if (dragging) Modifier.background(filmColor(0.10f)) else Modifier)
             ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Default.DragHandle, contentDescription = "Move ${tag.name}", tint = CreamFaint,
                     // 44 dp of hit area around a small handle.
@@ -170,6 +237,22 @@ private fun TagList(
                         modifier = Modifier.size(44.dp).clip(CircleShape).clickable { onDelete(tag) }.padding(12.dp)
                     )
                 }
+            }
+            if (onInside != null) {
+                val shown = tag.shownInside
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Tags inside ${tag.name}") { onInside(tag) }
+                        .padding(start = 44.dp, end = 12.dp, top = 2.dp, bottom = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (shown.isEmpty()) "+ Add tags inside" else shown.joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall, color = if (shown.isEmpty()) GoldLight else CreamMuted,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                    )
+                    if (shown.isNotEmpty()) Text("  ›", style = MaterialTheme.typography.bodyMedium, color = CreamMuted)
+                }
+            }
             }
         }
     }

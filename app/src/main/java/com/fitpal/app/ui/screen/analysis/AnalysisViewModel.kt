@@ -1,5 +1,7 @@
 package com.fitpal.app.ui.screen.analysis
 
+import com.fitpal.app.domain.model.namedLike
+import com.fitpal.app.domain.model.combine
 import com.fitpal.app.domain.model.withChoice
 import com.fitpal.app.domain.model.withServings
 import com.fitpal.app.domain.model.withWaterTotal
@@ -91,7 +93,9 @@ data class AnalysisUiState(
     /** Pending dietary-rule warning shown before analysis; null when none. */
     val dietaryWarning: DietaryWarning? = null,
     /** The whole meal's name, if the user gave it one before logging (written by logMeal). */
-    val mealName: String? = null
+    val mealName: String? = null,
+    /** One-shot after "Combine with…": the state's dishes as they were, for the Undo bar; then cleared. */
+    val combinedFrom: BeforeCombine? = null
 ) {
     /** Where the analysis is — the screen branches on this one value (docs/redesign/08). */
     val phase: com.fitpal.app.ui.component.AnalysisPhase
@@ -105,6 +109,11 @@ data class AnalysisUiState(
             else -> com.fitpal.app.ui.component.AnalysisPhase.WORKING
         }
 }
+
+/** The dishes and what belongs to them before a combine, for Undo. */
+class BeforeCombine(
+    val foods: List<DetectedFood>, val candidates: List<DetectedFood>, val selected: Int, val saved: Set<Int>, val savedIds: Map<Int, Long>
+)
 
 @HiltViewModel
 class AnalysisViewModel @Inject constructor(
@@ -642,6 +651,28 @@ class AnalysisViewModel @Inject constructor(
     }
 
     /** Remove a food the AI got wrong (common with a full plate of several items). */
+    /**
+     * "Combine with…" (spec 23): the dishes [others] become part of [foodIndex]. The other likely names were for one
+     * of the parts, and the collection marks go by position, so both go (Undo brings them back).
+     */
+    fun combineFoods(foodIndex: Int, others: List<Int>) = _uiState.update { state ->
+        val joined = state.detectedFoods.combine(foodIndex, others) ?: return@update state
+        state.copy(
+            detectedFoods = joined.namedLike(state.mealName), dishCandidates = emptyList(), selectedDishIndex = 0,
+            savedFoodIndices = emptySet(), savedGalleryIds = emptyMap(),
+            combinedFrom = BeforeCombine(state.detectedFoods, state.dishCandidates, state.selectedDishIndex, state.savedFoodIndices, state.savedGalleryIds)
+        )
+    }
+
+    fun undoCombine(before: BeforeCombine) = _uiState.update {
+        it.copy(
+            detectedFoods = before.foods, dishCandidates = before.candidates, selectedDishIndex = before.selected,
+            savedFoodIndices = before.saved, savedGalleryIds = before.savedIds
+        )
+    }
+
+    fun clearCombined() = _uiState.update { it.copy(combinedFrom = null) }
+
     fun removeFood(foodIndex: Int) {
         _uiState.update { state ->
             val foods = state.detectedFoods.toMutableList()

@@ -1,5 +1,11 @@
 package com.fitpal.app.ui.screen.coach
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import com.fitpal.app.ui.component.FloatingBottomBox
+import com.fitpal.app.ui.theme.LookState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -156,7 +162,7 @@ private fun TimerChip(minutes: Int, timer: CookTimers.Timer?, now: Long, onTap: 
     )
 }
 
-/** One ingredient on a shelf: icon, name, amount at the edge, tap to tick it off. */
+/** One ingredient on a shelf: icon, name, how you'd count it, its weight at the edge ("(3×) 150 g", spec 23), tap to tick it off. */
 @Composable
 private fun IngredientLine(use: RecipeAmounts.Use, ticked: Boolean, onTick: () -> Unit) {
     val done = ticked || use.removed
@@ -172,7 +178,14 @@ private fun IngredientLine(use: RecipeAmounts.Use, ticked: Boolean, onTick: () -
             use.name, style = MaterialTheme.typography.bodyLarge, color = if (done) CreamMuted else Cream, textDecoration = strike,
             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
         )
-        Spacer(Modifier.width(10.dp))
+        if (use.unit != null && !use.removed) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "(${use.unit})", style = MaterialTheme.typography.bodyMedium, color = CreamMuted, textAlign = TextAlign.End,
+                maxLines = 2, modifier = Modifier.widthIn(max = 96.dp)
+            )
+        }
+        Spacer(Modifier.width(if (use.unit != null) 8.dp else 10.dp))
         Text(
             if (use.removed) "taken out" else use.amount, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
             color = if (done) CreamMuted else GoldLight, textAlign = TextAlign.End, modifier = Modifier.widthIn(max = 130.dp)
@@ -227,7 +240,7 @@ private fun ReadyPage(recipe: PlannedRecipe, ticked: Set<String>, onTick: (Strin
         Shelf(group.label) {
             list.forEach { ri ->
                 val key = "ready|${ri.ingredient.name}"
-                IngredientLine(RecipeAmounts.Use(ri.ingredient.name, RecipeAmounts.total(ri, recipe)), key in ticked) { onTick(key) }
+                IngredientLine(RecipeAmounts.shown(ri, recipe), key in ticked) { onTick(key) }
             }
         }
     }
@@ -236,7 +249,8 @@ private fun ReadyPage(recipe: PlannedRecipe, ticked: Set<String>, onTick: (Strin
 
 /**
  * Cooking mode: "Get everything ready", then one step per page — where you are, the step big, its two shelves, and
- * its timer with a big countdown. Back / Next at the bottom; Next on the last step leaves cooking mode.
+ * its timer with a big countdown. Back / Next float over the page like the meal screens' controls (spec 23): no strip
+ * behind them. Next on the last step leaves cooking mode.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -257,10 +271,10 @@ internal fun CookModePager(
     val pages = steps.size + 1
     val pager = rememberPagerState(pageCount = { pages })
     val scope = rememberCoroutineScope()
-    Column(modifier.fillMaxSize()) {
-        HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+    FloatingBottomBox(modifier.fillMaxSize(), content = { fade, bottomPad ->
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().then(fade)) { page ->
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = bottomPad),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (page == 0) { ReadyPage(recipe, ticked, onTick); return@Column }
@@ -285,10 +299,16 @@ internal fun CookModePager(
                 ToolsShelf(remember(step) { Kitchen.toolsOf(step) })
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    }) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
             val page = pager.currentPage
             fun go(to: Int) { scope.launch { pager.animateScrollToPage(to) } }
-            if (page > 0) GlassButton("‹ Back", onClick = { go(page - 1) }, modifier = Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+            // Start is full width; Back grows in beside it from step 1.
+            val back by animateFloatAsState(if (page > 0) 1f else 0f, if (LookState.appearance.reduceMotion) snap() else tween(220), label = "cookBack")
+            if (back > 0.02f) {
+                GlassButton("‹ Back", onClick = { go(page - 1) }, modifier = Modifier.weight(back).alpha(back), floating = true)
+                Spacer(Modifier.width(10.dp * back))
+            }
             GoldButton(
                 when (page) { 0 -> "Start ›"; pages - 1 -> "Done"; else -> "Next ›" },
                 onClick = { if (page < pages - 1) go(page + 1) else onDone() }, modifier = Modifier.weight(1f)
