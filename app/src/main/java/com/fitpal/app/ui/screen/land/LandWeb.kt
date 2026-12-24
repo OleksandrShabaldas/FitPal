@@ -31,7 +31,7 @@ import java.io.ByteArrayInputStream
 import java.io.InputStream
 
 /**
- * FitLand's page (`assets/fitland/`) in one WebView that outlives the tab, so coming back to it is instant
+ * FitLand's page (`assets/fitland/`) in one WebView that outlives its screen, so coming back to it is instant
  * (docs/redesign/game/spec.md). The page is served from the app itself under Android's reserved asset address; every
  * other address answers with nothing, so the game never touches the network. The page talks through [Bridge]
  * (`host.js`), the app through `window.FitLand`.
@@ -48,8 +48,6 @@ class LandWeb(
     var dead by mutableStateOf(false); private set
     /** Something is open that Back should close first. */
     var deep by mutableStateOf(false); private set
-    /** A fight, a sheet or the skill page: the bottom bar makes room. */
-    var full by mutableStateOf(false); private set
     /** Goes up when the view had to be made again (its process died), so the screen picks up the new one. */
     var generation by mutableIntStateOf(0); private set
 
@@ -113,7 +111,7 @@ class LandWeb(
 
     fun release() {
         val v = view ?: return
-        view = null; booted = false; ready = false; deep = false; full = false
+        view = null; booted = false; ready = false; deep = false
         (v.parent as? ViewGroup)?.removeView(v)
         v.destroy()
     }
@@ -208,7 +206,7 @@ class LandWeb(
                 val o = runCatching { JSONObject(json) }.getOrNull() ?: return@launch
                 if (o.optInt("dead") == 1) dead = true
                 if (o.optInt("ready") == 1) ready = true
-                deep = o.optBoolean("deep"); full = o.optBoolean("full")
+                deep = o.optBoolean("deep")
             }
         }
 

@@ -3,8 +3,6 @@ package com.fitpal.app.data.repository
 import com.fitpal.app.domain.model.DietaryRuleKind
 import com.fitpal.app.domain.model.Feature
 import com.fitpal.app.domain.model.FeatureSetup
-import com.fitpal.app.domain.model.NavConfig
-import com.fitpal.app.domain.model.NavTab
 import com.fitpal.app.reminder.ReminderManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,13 +105,7 @@ class FeatureSwitches @Inject constructor(
                 if (!settings.coachEnabled.value) { settings.setCoachEnabled(true); reminders.reschedule() }
                 settings.setPlannerEnabled(true)
             }
-            Feature.LAND -> {
-                settings.setLandEnabled(true)
-                // Its tab is the only way in, so a bar without it gets it back if there's room.
-                val bar = settings.navConfig.value
-                val tabs = bar.shownTabs
-                if (NavTab.LAND !in tabs && tabs.size < NavConfig.MAX_TABS) settings.setNavConfig(bar.copy(tabs = tabs.toMutableList().apply { add((size + 1) / 2, NavTab.LAND) }))
-            }
+            Feature.LAND -> settings.setLandEnabled(true)
         }
     }
 

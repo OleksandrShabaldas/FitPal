@@ -307,7 +307,7 @@ fun FeatureSetupControls(feature: Feature, setup: FeatureSetup, onChange: (Featu
                 Text("The rest of your food profile is on the Coach tab.", style = MaterialTheme.typography.bodySmall, color = CreamFaint)
             }
             Feature.LAND -> Text(
-                "It gets its own tab, and everything happens on your phone. One new thing at a time, about a minute a day.",
+                "Open it with the streak button on Home. Everything happens on your phone. One new thing at a time, about a minute a day.",
                 style = MaterialTheme.typography.bodySmall, color = CreamFaint
             )
         }

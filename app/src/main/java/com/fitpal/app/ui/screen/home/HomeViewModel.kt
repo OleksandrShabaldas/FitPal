@@ -248,6 +248,9 @@ class HomeViewModel @Inject constructor(
     /** The AI coach (Settings → Features): off hides the AI overview card. */
     val coachEnabled: StateFlow<Boolean> = settingsRepository.coachEnabled
 
+    /** FitLand (Settings → Features): the streak button opens it, or Analytics' habits while it's off. */
+    val landEnabled: StateFlow<Boolean> = settingsRepository.landEnabled
+
     /** Ask Analytics to open at its Habits section (the streak's target). */
     fun focusHabits() = analyticsFocus.request(com.fitpal.app.domain.model.ScreenWidgets.SECTION_HABITS)
 

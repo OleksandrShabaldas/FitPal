@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -168,7 +169,10 @@ fun HomeScreen(
     onEntryClick: (Long) -> Unit = {},
     onGroupClick: (Long) -> Unit = {},
     onOpenReview: (period: String, key: String) -> Unit = { _, _ -> },
-    /** Open the Analytics tab (the streak's target, at Habits). */
+    /** The streak button opens FitLand, with a dot on it while a tile waits. */
+    onOpenLand: () -> Unit = {},
+    tileWaits: Boolean = false,
+    /** Open the Analytics tab (the streak's target, at Habits, while FitLand is off). */
     onOpenAnalytics: () -> Unit = {},
     /** A planned meal's recipe (docs/redesign/10). */
     onOpenPlannedMeal: (Long) -> Unit = {},
@@ -194,6 +198,7 @@ fun HomeScreen(
     val targets by viewModel.dailyTargets.collectAsStateWithLifecycle()
     val dailySteps by viewModel.dailySteps.collectAsStateWithLifecycle()
     val dailyStreak by viewModel.dailyStreak.collectAsStateWithLifecycle()
+    val landOn by viewModel.landEnabled.collectAsStateWithLifecycle()
     val coachOn by viewModel.coachEnabled.collectAsStateWithLifecycle()
     val suggestion by viewModel.suggestion.collectAsStateWithLifecycle()
     val plannedMeals by viewModel.plannedMeals.collectAsStateWithLifecycle()
@@ -722,7 +727,9 @@ fun HomeScreen(
                         onToday = viewModel::goToday,
                         onPrevDay = viewModel::goPrevDay,
                         onNextDay = viewModel::goNextDay,
-                        onOpenStreak = { viewModel.focusHabits(); onOpenAnalytics() }
+                        onOpenStreak = if (landOn) onOpenLand else ({ viewModel.focusHabits(); onOpenAnalytics() }),
+                        streakOpens = if (!landOn) "habits" else if (tileWaits) "FitLand, a new tile is waiting" else "FitLand",
+                        dot = landOn && tileWaits
                     )
                 }
 
@@ -893,7 +900,10 @@ private fun HomeHeader(
     onToday: () -> Unit,
     onPrevDay: () -> Unit,
     onNextDay: () -> Unit,
-    onOpenStreak: () -> Unit
+    onOpenStreak: () -> Unit,
+    /** What the streak button opens, for screen readers. */
+    streakOpens: String,
+    dot: Boolean
 ) {
     val isToday = date == LocalDate.now()
     val dateLabel = if (isToday) "Today" else date.format(DateTimeFormatter.ofPattern("EEE, d MMM"))
@@ -949,19 +959,23 @@ private fun HomeHeader(
             if (isToday) com.fitpal.app.ui.component.HabitMention(Modifier.padding(top = 2.dp))
         }
 
-        GlassCapsule(onClick = onOpenStreak) {
-            Icon(
-                Icons.Default.LocalFireDepartment,
-                contentDescription = null,
-                tint = if (streak > 0) GoldLight else CreamMuted,
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = "$streak",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = if (streak > 0) Cream else CreamMuted
-            )
+        Box {
+            GlassCapsule(onClick = onOpenStreak) {
+                Icon(
+                    Icons.Default.LocalFireDepartment,
+                    contentDescription = "Streak, opens $streakOpens",
+                    tint = if (streak > 0) GoldLight else CreamMuted,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = "$streak",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (streak > 0) Cream else CreamMuted
+                )
+            }
+            // A FitLand tile waits: a still dot on the corner, where a notification dot belongs.
+            if (dot) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(10.dp).clip(CircleShape).background(GoldLight))
         }
     }
 }

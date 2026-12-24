@@ -46,7 +46,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.fitpal.app.R
 import com.fitpal.app.domain.model.NavStyle
 import com.fitpal.app.domain.model.NavTab
@@ -81,16 +80,12 @@ fun FloatingGlassNav(
     hazeState: HazeState,
     modifier: Modifier = Modifier,
     showLabels: Boolean = false,
-    style: NavStyle = NavStyle.AUTO,
-    /** Over FitLand's page: nothing can be blurred there, so the bar is a dark film, and Material's + makes room for the game. */
-    overLand: Boolean = false,
-    /** This tab carries a small dot: something new waits there (FitLand's tile). */
-    dotOn: NavTab? = null
+    style: NavStyle = NavStyle.AUTO
 ) {
     val look = LookState.look
     // Material You: the real Material navigation bar, with logging on a + button above it.
     if (look.style == LookStyle.MATERIAL && style != NavStyle.FLOATING) {
-        MaterialNav(tabs, current, onTab, onAdd, onAddLong, modifier, showLabels, showAdd = !overLand, dotOn = dotOn)
+        MaterialNav(tabs, current, onTab, onAdd, onAddLong, modifier, showLabels)
         return
     }
     val docked = when (style) {
@@ -105,9 +100,6 @@ fun FloatingGlassNav(
     val glassy = look.style == LookStyle.GLOW || look.style == LookStyle.LIQUID
     val barSurface: Modifier = when {
         docked -> Modifier.background(if (glassy) InkBlack.copy(alpha = 0.94f) else GlassFill)
-        overLand && glassy -> Modifier
-            .background(LAND_FILM, barShape)
-            .border(1.dp, Color.White.copy(alpha = 0.18f), barShape)
         look.style == LookStyle.GLOW -> Modifier
             // Real frosted glass: blur whatever the screen drew behind the bar…
             .hazeEffect(state = hazeState) { blurRadius = 28.dp; backgroundColor = InkBlack }
@@ -141,14 +133,13 @@ fun FloatingGlassNav(
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                 .then(barSurface)
                 .then(if (docked) Modifier.navigationBarsPadding() else Modifier)
-                .padding(horizontal = if (docked) 12.dp else if (tabs.size > 4) 8.dp else 18.dp, vertical = if (showLabels) 8.dp else 14.dp),
+                .padding(horizontal = if (docked) 12.dp else 18.dp, vertical = if (showLabels) 8.dp else 14.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Two equal halves around the +, so it stays in the middle with an odd number of tabs too.
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceAround) { left.forEach { NavItem(it, it == current, showLabels, tight = tabs.size > 4, light = overLand && glassy, dot = it == dotOn) { onTab(it) } } }
+            left.forEach { NavItem(it, it == current, showLabels) { onTab(it) } }
             Box(Modifier.width(56.dp))
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceAround) { right.forEach { NavItem(it, it == current, showLabels, tight = tabs.size > 4, light = overLand && glassy, dot = it == dotOn) { onTab(it) } } }
+            right.forEach { NavItem(it, it == current, showLabels) { onTab(it) } }
         }
 
         Box(
@@ -167,26 +158,24 @@ fun FloatingGlassNav(
 }
 
 @Composable
-private fun NavItem(tab: NavTab, selected: Boolean, showLabel: Boolean, tight: Boolean = false, light: Boolean = false, dot: Boolean = false, onClick: () -> Unit) {
-    val tint = if (selected) GoldLight else if (light) Color.White.copy(alpha = 0.78f) else CreamMuted
+private fun NavItem(tab: NavTab, selected: Boolean, showLabel: Boolean, onClick: () -> Unit) {
+    val tint = if (selected) GoldLight else CreamMuted
     Column(
-        modifier = Modifier.clip(RoundedCornerShape(if (tight) 8.dp else 14.dp)).clickable(onClick = onClick).padding(horizontal = if (tight) 3.dp else 6.dp, vertical = if (tight) 3.dp else 2.dp),
+        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.size(if (showLabel) 30.dp else 40.dp), contentAlignment = Alignment.Center) {
             when (tab) {
                 NavTab.HOME -> Icon(Icons.Default.Home, contentDescription = tab.label, tint = tint)
                 NavTab.ANALYTICS -> Icon(painterResource(R.drawable.ic_bar_chart), contentDescription = tab.label, tint = tint)
-                NavTab.LAND -> Icon(painterResource(R.drawable.ic_land), contentDescription = tab.label, tint = tint)
                 NavTab.COACH -> Icon(Icons.Default.AutoAwesome, contentDescription = tab.label, tint = tint)
                 NavTab.COLLECTION -> Icon(Icons.Default.Bookmark, contentDescription = tab.label, tint = tint)
                 NavTab.SETTINGS -> Icon(Icons.Default.Settings, contentDescription = tab.label, tint = tint)
             }
-            if (dot) Box(Modifier.align(Alignment.TopEnd).padding(if (showLabel) 1.dp else 5.dp).size(8.dp).clip(CircleShape).background(GoldLight))
         }
         if (showLabel) {
             Spacer(Modifier.height(1.dp))
-            Text(tab.label, style = MaterialTheme.typography.labelSmall, fontSize = if (tight) 10.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = tint, maxLines = 1)
+            Text(tab.label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
         }
     }
 }
@@ -200,13 +189,11 @@ private fun MaterialNav(
     onAdd: () -> Unit,
     onAddLong: () -> Unit,
     modifier: Modifier,
-    showLabels: Boolean,
-    showAdd: Boolean = true,
-    dotOn: NavTab? = null
+    showLabels: Boolean
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-        if (showAdd) Surface(
+        Surface(
             shape = RoundedCornerShape(16.dp),
             color = scheme.primaryContainer,
             contentColor = scheme.onPrimaryContainer,
@@ -228,18 +215,12 @@ private fun MaterialNav(
                     onClick = { onTab(tab) },
                     alwaysShowLabel = showLabels,
                     label = { Text(tab.label, maxLines = 1) },
-                    icon = {
-                        if (tab == dotOn) androidx.compose.material3.BadgedBox(badge = { androidx.compose.material3.Badge() }) { MaterialTabIcon(tab, selected) }
-                        else MaterialTabIcon(tab, selected)
-                    }
+                    icon = { MaterialTabIcon(tab, selected) }
                 )
             }
         }
     }
 }
-
-/** The bar over FitLand: its night sky, a little see-through. */
-private val LAND_FILM = Color(0xD91C1224)
 
 /** Filled when selected, outlined otherwise — the way Pixel apps draw their tabs. */
 @Composable
@@ -247,7 +228,6 @@ private fun MaterialTabIcon(tab: NavTab, selected: Boolean) {
     when (tab) {
         NavTab.HOME -> Icon(if (selected) Icons.Default.Home else Icons.Outlined.Home, contentDescription = null)
         NavTab.ANALYTICS -> Icon(painterResource(R.drawable.ic_bar_chart), contentDescription = null)
-        NavTab.LAND -> Icon(painterResource(R.drawable.ic_land), contentDescription = null)
         NavTab.COACH -> Icon(if (selected) Icons.Default.AutoAwesome else Icons.Outlined.AutoAwesome, contentDescription = null)
         NavTab.COLLECTION -> Icon(if (selected) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder, contentDescription = null)
         NavTab.SETTINGS -> Icon(if (selected) Icons.Default.Settings else Icons.Outlined.Settings, contentDescription = null)

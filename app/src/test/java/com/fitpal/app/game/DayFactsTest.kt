@@ -122,11 +122,11 @@ class DayFactsTest {
     }
 
     @Test
-    fun theBarHasRoomForFitLand() {
-        assertEquals(listOf(NavTab.HOME, NavTab.ANALYTICS, NavTab.LAND, NavTab.COACH, NavTab.SETTINGS), NavConfig().shownTabs)
-        // A bar saved before FitLand reads back unchanged; the one-time migration adds the tab.
-        val old = NavConfig.fromJson("""{"tabs":["HOME","COLLECTION","COACH","SETTINGS"]}""")
-        assertEquals(4, old.shownTabs.size); assertFalse(NavTab.LAND in old.shownTabs)
+    fun fitLandIsNotInTheBar() {
+        assertEquals(listOf(NavTab.HOME, NavTab.ANALYTICS, NavTab.COACH, NavTab.SETTINGS), NavConfig().shownTabs)
+        // 2.23.0 put it there and saved it; that bar reads back as it was before, in the user's own order.
+        val saved = NavConfig.fromJson("""{"tabs":["HOME","COLLECTION","LAND","COACH","SETTINGS"],"labels":true}""")
+        assertEquals(listOf(NavTab.HOME, NavTab.COLLECTION, NavTab.COACH, NavTab.SETTINGS), saved.shownTabs); assertTrue(saved.labels)
     }
 
     @Test

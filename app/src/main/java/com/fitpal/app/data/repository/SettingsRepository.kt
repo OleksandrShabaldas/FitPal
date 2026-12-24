@@ -677,7 +677,7 @@ class SettingsRepository @Inject constructor(
     }
 
     private val _landEnabled = MutableStateFlow(prefs.getBoolean(KEY_LAND_ENABLED, true))
-    /** FitLand, the game (docs/redesign/game/spec.md): its tab, its widget and its line on Home. The land itself stays when it's off. */
+    /** FitLand, the game (docs/redesign/game/spec.md): the streak button on Home opens it, and it has a widget. The land itself stays when it's off. */
     val landEnabled: StateFlow<Boolean> = _landEnabled
 
     fun setLandEnabled(on: Boolean) {
@@ -732,19 +732,6 @@ class SettingsRepository @Inject constructor(
             if (i >= 0) setNavConfig(config.copy(tabs = tabs.toMutableList().apply { set(i, com.fitpal.app.domain.model.NavTab.COACH) }))
         }
         prefs.edit().putBoolean(KEY_NAV_COACH_MIGRATED, true).apply()
-    }
-
-    /** Once per install: FitLand's tab joins a bar saved before there was one, next to the +. Taking it out later sticks. */
-    fun migrateNavToLand() {
-        if (prefs.getBoolean(KEY_NAV_LAND_MIGRATED, false)) return
-        // Only a bar the user has changed is stored; everybody else already gets the new default.
-        if (prefs.contains(KEY_NAV_CONFIG)) {
-            val config = _navConfig.value
-            val tabs = config.shownTabs
-            val land = com.fitpal.app.domain.model.NavTab.LAND
-            if (land !in tabs) setNavConfig(config.copy(tabs = tabs.toMutableList().apply { add((size + 1) / 2, land) }))
-        }
-        prefs.edit().putBoolean(KEY_NAV_LAND_MIGRATED, true).apply()
     }
 
     // --- Clock: 12- or 24-hour (docs/redesign/16). Unset = the phone's own format. ---
@@ -1441,7 +1428,6 @@ class SettingsRepository @Inject constructor(
         private const val KEY_COACH_ENABLED = "coach_enabled"
         private const val KEY_PLANNER_ENABLED = "planner_enabled"
         private const val KEY_LAND_ENABLED = "land_enabled"
-        private const val KEY_NAV_LAND_MIGRATED = "nav_land_migrated"
         private const val KEY_FOOD_PROFILE = "food_profile"
         private const val KEY_LAST_PLAN_REQUEST = "last_plan_request"
         private const val KEY_SHOPPING_CHECKED = "shopping_checked"

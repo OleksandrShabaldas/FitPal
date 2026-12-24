@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** A main destination that can sit in the bottom bar. */
 enum class NavTab(val label: String) {
-    HOME("Home"), ANALYTICS("Analytics"), LAND("FitLand"), COACH("Coach"), COLLECTION("Collection"), SETTINGS("Settings")
+    HOME("Home"), ANALYTICS("Analytics"), COACH("Coach"), COLLECTION("Collection"), SETTINGS("Settings")
 }
 
 /** What the big "+" in the middle of the bar does (a long press always opens the full menu). */
@@ -48,8 +48,8 @@ data class NavConfig(
         .toString()
 
     companion object {
-        const val MAX_TABS = 5
-        val DEFAULT_TABS = listOf(NavTab.HOME, NavTab.ANALYTICS, NavTab.LAND, NavTab.COACH, NavTab.SETTINGS)
+        const val MAX_TABS = 4
+        val DEFAULT_TABS = listOf(NavTab.HOME, NavTab.ANALYTICS, NavTab.COACH, NavTab.SETTINGS)
 
         fun fromJson(json: String?): NavConfig {
             if (json.isNullOrBlank()) return NavConfig()

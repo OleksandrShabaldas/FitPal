@@ -36,7 +36,7 @@ class LandViewModel @Inject constructor(
     meals: com.fitpal.app.data.repository.MealRepository,
     private val widgets: WidgetUpdater
 ) : ViewModel() {
-    /** A tile is waiting (or the very first visit is): a small dot on the tab, gone once it's placed. */
+    /** A tile is waiting (or the very first visit is): a small dot on Home's streak button, gone once it's placed. */
     val waiting: StateFlow<Boolean> = today().flatMapLatest { day ->
         val yesterday = day.minusDays(1).toString()
         combine(lands.observe(), meals.getDailyNutritionRange(yesterday, yesterday)) { land, rows ->

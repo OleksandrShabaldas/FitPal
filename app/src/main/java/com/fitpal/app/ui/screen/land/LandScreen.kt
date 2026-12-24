@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,10 +28,10 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -39,19 +41,19 @@ import com.fitpal.app.ui.component.GoldButton
 import com.fitpal.app.ui.theme.LookState
 
 /**
- * The FitLand tab (docs/redesign/game/spec.md): the game is a page of its own ([LandWeb]) and looks the same in every
+ * FitLand, behind Home's streak button (docs/redesign/game/spec.md): the game is a page of its own ([LandWeb]) and looks the same in every
  * look, a place rather than a screen. This only gives it room: insets, Back, a calm cover while it wakes up.
- * [barHeight] is what FitPal's bottom bar covers when it's there, above the gesture bar.
+ * The page draws its own back arrow; [onBack] is where it leads.
  */
 @Composable
-fun LandScreen(web: LandWeb, barHeight: Dp, onOpen: (String) -> Unit) {
+fun LandScreen(web: LandWeb, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val activity = LocalContext.current.findActivity()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val gesture = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val calm = LookState.look.appearance.reduceMotion
 
-    SideEffect { web.onOpen = onOpen }
-    LaunchedEffect(top, gesture, barHeight, web.generation) { web.setInsets(top.value, (barHeight + gesture).value, gesture.value) }
+    SideEffect { web.onOpen = { if (it == "back") onBack() else onOpen(it) } }
+    LaunchedEffect(top, gesture, web.generation) { web.setInsets(top.value, gesture.value, gesture.value) }
     BackHandler(enabled = web.deep) { web.back() }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { web.hide() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { web.show() }
@@ -76,6 +78,7 @@ fun LandScreen(web: LandWeb, barHeight: Dp, onOpen: (String) -> Unit) {
                     style = MaterialTheme.typography.bodyMedium, color = LIGHT.copy(alpha = 0.8f), textAlign = TextAlign.Center
                 )
                 GoldButton("Try again", onClick = { web.retry() })
+                Text("Back", style = MaterialTheme.typography.labelLarge, color = LIGHT, modifier = Modifier.clip(CircleShape).clickable(onClick = onBack).padding(horizontal = 20.dp, vertical = 12.dp))
             }
         }
     }

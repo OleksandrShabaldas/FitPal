@@ -83,7 +83,6 @@ val LocalBottomBarInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
 private fun com.fitpal.app.domain.model.NavTab.route(): String = when (this) {
     com.fitpal.app.domain.model.NavTab.HOME -> Screen.Home.route
     com.fitpal.app.domain.model.NavTab.ANALYTICS -> Screen.Analytics.route
-    com.fitpal.app.domain.model.NavTab.LAND -> Screen.Land.route
     com.fitpal.app.domain.model.NavTab.COACH -> Screen.Coach.route
     com.fitpal.app.domain.model.NavTab.COLLECTION -> Screen.Collection.route
     com.fitpal.app.domain.model.NavTab.SETTINGS -> Screen.Settings.route
@@ -137,7 +136,7 @@ fun FitPalNavHost(
     val tabRoutes = tabs.map { it.route() }
     val currentTab = tabs.firstOrNull { it.route() == currentRoute }
     val showBottomBar = currentTab != null
-    // FitLand's page lives here, above the destinations, so leaving its tab and coming back doesn't load it again.
+    // FitLand's page lives here, above the destinations, so leaving it and coming back doesn't load it again.
     val landModel = androidx.hilt.navigation.compose.hiltViewModel<com.fitpal.app.ui.screen.land.LandViewModel>()
     val land = landModel.web
     val tileWaits by landModel.waiting.collectAsStateWithLifecycle()
@@ -200,7 +199,7 @@ fun FitPalNavHost(
             navController = navController,
             startDestination = if (startOnboarding) Screen.Onboarding.route else Screen.Home.route,
             modifier = Modifier.padding(innerPadding)
-                // A web page can't be blurred, and trying to is slow: over FitLand the bar is a film instead.
+                // A web page can't be blurred, and trying to is slow; FitLand has no bar over it anyway.
                 .then(if (onLand) Modifier else Modifier.hazeSource(hazeState)),
             // Per look (LookTransitions): Glow and Paper keep Navigation's own 700 ms cross-fade.
             enterTransition = { LookTransitions.enter(this, tabRouteSet, pop = false) },
@@ -257,6 +256,8 @@ fun FitPalNavHost(
 
             composable(Screen.Home.route) {
                 HomeScreen(
+                    onOpenLand = { navController.navigate(Screen.Land.route) { launchSingleTop = true } },
+                    tileWaits = tileWaits,
                     onOpenWeighIn = { navController.navigate(Screen.WeighIn.route) },
                     onAddFood = { navController.navigate(Screen.AddFood.route) },
                     onOpenSearch = { navController.navigate(Screen.Search.route) },
@@ -330,8 +331,7 @@ fun FitPalNavHost(
             composable(Screen.Land.route) {
                 com.fitpal.app.ui.screen.land.LandScreen(
                     web = land,
-                    // What the bar covers above the gesture bar: Material's is a plain bar, the others have the raised +.
-                    barHeight = if (!showBottomBar) 0.dp else if (LookState.style == LookStyle.MATERIAL && navConfig.style != com.fitpal.app.domain.model.NavStyle.FLOATING) 84.dp else 98.dp,
+                    onBack = safeBack,
                     onOpen = { route -> navController.navigate(route) { launchSingleTop = true } }
                 )
             }
@@ -675,13 +675,7 @@ fun FitPalNavHost(
             }
         }
 
-            // In a fight or on a sheet the game has the whole screen; the bar slides back when it's over.
-            androidx.compose.animation.AnimatedVisibility(
-                visible = showBottomBar && !(onLand && land.full),
-                enter = if (onLand) androidx.compose.animation.slideInVertically { it } else androidx.compose.animation.EnterTransition.None,
-                exit = if (onLand) androidx.compose.animation.slideOutVertically { it } else androidx.compose.animation.ExitTransition.None,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            ) {
+            if (showBottomBar) {
                 FloatingGlassNav(
                     tabs = tabs,
                     current = currentTab,
@@ -691,8 +685,7 @@ fun FitPalNavHost(
                     hazeState = hazeState,
                     showLabels = navConfig.labels,
                     style = navConfig.style,
-                    overLand = onLand,
-                    dotOn = if (tileWaits && !onLand) com.fitpal.app.domain.model.NavTab.LAND else null
+                    modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
         }
