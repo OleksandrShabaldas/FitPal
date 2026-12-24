@@ -70,7 +70,11 @@ data class DescribeFoodUiState(
     /** The dish an "Edit with AI" correction is being worked out for (null when none). */
     val aiEditingFoodIndex: Int? = null,
     /** One-shot after "Combine with…": the dishes as they were, for the Undo bar; then cleared. */
-    val combinedFrom: List<DetectedFood>? = null
+    val combinedFrom: List<DetectedFood>? = null,
+    /** Words of the description the AI's answer doesn't cover; the results say so instead of hiding it. */
+    val missing: List<String> = emptyList(),
+    /** True while "Look again" asks for [missing]. */
+    val lookingAgain: Boolean = false
 ) {
     val totalCalories: Float get() = foods.sumOf { it.totalCalories.toDouble() }.toFloat()
 
@@ -257,7 +261,8 @@ class DescribeFoodViewModel @Inject constructor(
                                 it.copy(
                                     isAnalyzing = false, hasAnalyzed = true,
                                     foods = s.foods, noMatchesFound = s.foods.isEmpty(),
-                                    aiSource = s.source, onlineError = s.onlineError
+                                    aiSource = s.source, onlineError = s.onlineError,
+                                    missing = s.missing, lookingAgain = false
                                 )
                             }
                         }
@@ -418,6 +423,31 @@ class DescribeFoodViewModel @Inject constructor(
     fun undoCombine(before: List<DetectedFood>) = _uiState.update { it.copy(foods = before) }
 
     fun clearCombined() = _uiState.update { it.copy(combinedFrom = null) }
+
+    /** Ask the AI for the words it left out, and add them to the dishes as they are now. */
+    fun lookAgain() {
+        val before = _uiState.value
+        if (before.lookingAgain || before.missing.isEmpty()) return
+        val job = adoptedJobId
+        _uiState.update { it.copy(lookingAgain = true) }
+        viewModelScope.launch {
+            val answer = runCatching { pipeline.describeAgain(before.description, before.foods, before.missing) }.getOrNull()
+            _uiState.update { now ->
+                when {
+                    // Analysed again, or logged, in the meantime: this answer belongs to the old meal.
+                    adoptedJobId != job || now.isAnalyzing -> now.copy(lookingAgain = false)
+                    // Dishes edited while it looked keep their edits; only the new ones are added.
+                    answer != null -> now.copy(
+                        foods = if (now.foods == before.foods) answer.first else now.foods + answer.first.filter { a -> before.foods.none { it.label == a.label } },
+                        missing = answer.second, lookingAgain = false
+                    )
+                    else -> now.copy(lookingAgain = false)
+                }
+            }
+        }
+    }
+
+    fun dismissMissing() = _uiState.update { it.copy(missing = emptyList()) }
 
     fun removeFood(foodIndex: Int) {
         _uiState.update { state ->

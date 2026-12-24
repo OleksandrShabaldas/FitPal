@@ -48,7 +48,9 @@ sealed interface JobStatus {
         /** Which engine produced this — for the "online / on-device" badge. */
         val source: AiSource? = null,
         /** If it fell back to on-device, why (online error) — shown next to the badge. */
-        val onlineError: String? = null
+        val onlineError: String? = null,
+        /** Words of the description no food covers, so the screen can say so. */
+        val missing: List<String> = emptyList()
     ) : JobStatus
     data class Failed(val message: String) : JobStatus
 }
@@ -198,8 +200,9 @@ class AnalysisJobManager @Inject constructor(
         candidates: List<DetectedFood>,
         insights: MealInsights?,
         source: AiSource? = null,
-        onlineError: String? = null
-    ) = _state.update { it?.copy(status = JobStatus.Done(foods, candidates, insights, source, onlineError)) }
+        onlineError: String? = null,
+        missing: List<String> = emptyList()
+    ) = _state.update { it?.copy(status = JobStatus.Done(foods, candidates, insights, source, onlineError, missing)) }
 
     /** Attach insights once they finish, without disturbing the (possibly edited) foods. */
     fun setInsights(insights: MealInsights) = _state.update { job ->

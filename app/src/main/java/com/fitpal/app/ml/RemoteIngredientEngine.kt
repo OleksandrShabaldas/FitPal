@@ -36,16 +36,28 @@ class RemoteIngredientEngine @Inject constructor(
     suspend fun describeMeal(
         text: String,
         onModel: (String) -> Unit = {},
+        onMissing: (List<String>) -> Unit = {},
         onProgress: (String) -> Unit
-    ): List<DetectedFood> {
-        // Pure extraction (turn words into foods) — perception, not reasoning. Lean prompt, fast.
-        val raw = gemini.generate(
-            FoodPrompts.describeOnline(text), temperature = 0.15f, jsonMode = true,
-            thinkingLevel = FAST, onProgress = onProgress, onModel = onModel,
-            hedgeAfterMs = HEDGE_TEXT_MS, readTimeoutMs = EXTRACTION_READ_TIMEOUT_MS
-        )
-        return FoodJsonParser.parseFoods(raw)
-    }
+    ): List<DetectedFood> = reader(onModel, onMissing, onProgress).read(text)
+
+    /** Ask only for the words of a description that [foods] doesn't cover. */
+    suspend fun describeAgain(
+        text: String, foods: List<DetectedFood>, missing: List<String>, onMissing: (List<String>) -> Unit
+    ): List<DetectedFood> = reader({}, onMissing, {}).lookAgain(text, foods, missing)
+
+    private fun reader(onModel: (String) -> Unit, onMissing: (List<String>) -> Unit, onProgress: (String) -> Unit) =
+        DescriptionReader(rounds = 2, prompt = FoodPrompts::describeOnline, onMissing = onMissing) { prompt, followUp ->
+            if (followUp) onProgress("Adding what the first answer left out…")
+            // Pure extraction (turn words into foods) — perception, not reasoning. Lean prompt, fast.
+            gemini.generate(
+                prompt, temperature = 0.15f, jsonMode = true, thinkingLevel = FAST,
+                // The follow-up keeps its one line: a second count from 0 s would read as starting over.
+                onProgress = if (followUp) ({}) else onProgress,
+                // The badge names the model that read the meal, not the one that filled a gap.
+                onModel = if (followUp) ({}) else onModel,
+                hedgeAfterMs = HEDGE_TEXT_MS, readTimeoutMs = EXTRACTION_READ_TIMEOUT_MS
+            )
+        }
 
     override suspend fun analyzeImage(
         bitmap: Bitmap,

@@ -97,20 +97,35 @@ class FoodAnalysisPipeline @Inject constructor(
     suspend fun describeMealOnline(
         text: String,
         onModel: (String) -> Unit = {},
+        onMissing: (List<String>) -> Unit = {},
         onProgress: (String) -> Unit = {}
     ): List<DetectedFood> {
         val r = routing ?: throw GeminiUnavailableException("Online engine unavailable")
         return try {
-            r.onlineEngine.describeMeal(text, onModel, onProgress).map { enrichZeros(it) }
+            r.onlineEngine.describeMeal(text, onModel, onMissing, onProgress).map { enrichZeros(it) }
         } catch (e: GeminiQuotaException) {
             throw e // GeminiClient already recorded per-model quota
         }
     }
 
     /** On-device-only text analysis. */
-    suspend fun describeMealLocal(text: String): List<DetectedFood> {
+    suspend fun describeMealLocal(text: String, onMissing: (List<String>) -> Unit = {}): List<DetectedFood> {
         val engine = routing?.offlineEngine ?: ingredientEngine
-        return engine.describeMeal(text).map { enrichZeros(it) }
+        val foods = (engine as? LlmIngredientEngine)?.describeMeal(text, onMissing) ?: engine.describeMeal(text)
+        return foods.map { enrichZeros(it) }
+    }
+
+    /**
+     * "Look again" on a description the AI didn't fully cover: asks for the [missing] words only and adds them to
+     * [foods]. Returns the meal and what's still missing.
+     */
+    suspend fun describeAgain(text: String, foods: List<DetectedFood>, missing: List<String>): Pair<List<DetectedFood>, List<String>> {
+        var left = missing
+        val (all, _) = withSource(
+            { engine, _ -> engine.describeAgain(text, foods, missing) { left = it } },
+            { engine -> (engine as? LlmIngredientEngine)?.describeAgain(text, foods, missing) { left = it } ?: foods }
+        )
+        return all.map { if (it in foods) it else enrichZeros(it) } to left
     }
 
     /**

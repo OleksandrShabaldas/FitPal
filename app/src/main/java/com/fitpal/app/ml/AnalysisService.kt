@@ -95,7 +95,9 @@ class AnalysisService : Service() {
         val source: AiSource,
         val onlineError: String?,
         /** Candidate dishes from the online single pass (empty for on-device / text). */
-        val dishCandidates: List<DetectedFood> = emptyList()
+        val dishCandidates: List<DetectedFood> = emptyList(),
+        /** Words of the description no food covers. */
+        val missing: List<String> = emptyList()
     )
 
     private suspend fun runImage(job: AnalysisJob) {
@@ -151,7 +153,8 @@ class AnalysisService : Service() {
         jobManager.setResult(
             outcome.foods, emptyList(), insights = null,
             source = outcome.source,
-            onlineError = outcome.onlineError.takeIf { outcome.source.isOffline }
+            onlineError = outcome.onlineError.takeIf { outcome.source.isOffline },
+            missing = outcome.missing
         )
         notify(NOTIF_ID, completeNotification(job))
     }
@@ -205,6 +208,7 @@ class AnalysisService : Service() {
     }
 
     private suspend fun analyzePrimaryText(job: AnalysisJob): PrimaryOutcome {
+        var missing = emptyList<String>()
         var tryOnline = pipeline.canUseOnline()
         var onlineError: String? = if (tryOnline) null else pipeline.offlineReason()
         while (true) {
@@ -223,8 +227,8 @@ class AnalysisService : Service() {
                             else "Reading your description on-device…",
                             AiSource.offline()
                         )
-                        val foods = pipeline.describeMealLocal(job.description)
-                        return PrimaryOutcome(foods, AiSource.offline(), onlineError)
+                        val foods = pipeline.describeMealLocal(job.description) { missing = it }
+                        return PrimaryOutcome(foods, AiSource.offline(), onlineError, missing = missing)
                     }
                 }
             }
@@ -232,9 +236,9 @@ class AnalysisService : Service() {
             try {
                 var model: String? = null
                 val foods = pipeline.describeMealOnline(
-                    job.description, onModel = { model = it }
+                    job.description, onModel = { model = it }, onMissing = { missing = it }
                 ) { msg -> updateProgress(job, msg, AiSource.online(model)) }
-                return PrimaryOutcome(foods, AiSource.online(model), null)
+                return PrimaryOutcome(foods, AiSource.online(model), null, missing = missing)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -228,7 +228,7 @@ class GeminiClient @Inject constructor(
                     }
                     code in 200..299 -> {
                         val responseText = connection.inputStream.bufferedReader().use { it.readText() }
-                        return@withContext extractText(responseText)
+                        return@withContext extractText(responseText, jsonMode)
                     }
                     code in 500..599 -> {
                         // Transient server overload — note it and let the loop retry.
@@ -392,7 +392,7 @@ class GeminiClient @Inject constructor(
     }
 
     /** Pull the concatenated text out of the first candidate; throw if the reply is empty/blocked. */
-    private fun extractText(responseBody: String): String {
+    private fun extractText(responseBody: String, jsonMode: Boolean): String {
         val root = runCatching { JSONObject(responseBody) }.getOrNull()
             ?: throw GeminiUnavailableException("Gemini returned non-JSON")
 
@@ -426,6 +426,12 @@ class GeminiClient @Inject constructor(
             throw GeminiUnavailableException(
                 "Gemini returned an empty answer" + (finishReason?.let { " (finishReason: $it)" } ?: "")
             )
+        }
+        // A JSON answer that stopped before its end (token limit, a filter) has lost whatever came after. It used to
+        // be read as if it were complete; now the next model is asked instead.
+        if (jsonMode && finishReason != null) {
+            Log.w(TAG, "Cut-off answer (finishReason=$finishReason), ${text.length} characters")
+            throw GeminiUnavailableException("The online AI's answer was cut off")
         }
         return text
     }

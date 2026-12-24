@@ -320,6 +320,15 @@ fun DescribeFoodScreen(
                     }
 
                     else -> {
+                        if (state.missing.isNotEmpty()) item(key = "missing") {
+                            InlineMessageCard(
+                                title = if (state.lookingAgain) "Looking again…" else "Not in this meal yet",
+                                reason = state.missing.joinToString(", ") { "“$it”" } + ". The AI left this out.",
+                                primary = if (state.lookingAgain) null else "Look again" to { viewModel.lookAgain() },
+                                secondary = if (state.lookingAgain) null else "It's fine" to { viewModel.dismissMissing() },
+                                modifier = fade()
+                            )
+                        }
                         item(key = "nutrition") {
                             NutritionCard(
                                 weight = weightLabel(state.foods.flatMap { it.drinkAwareIngredients }) +

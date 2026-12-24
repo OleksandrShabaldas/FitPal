@@ -67,11 +67,23 @@ class LlmIngredientEngine(
 
     // ---- Text path: Describe-to-AI -> foods ----
 
-    override suspend fun describeMeal(text: String): List<DetectedFood> {
+    override suspend fun describeMeal(text: String): List<DetectedFood> = describeMeal(text) {}
+
+    /** [onMissing] gets the words of the description no food covers, if any are left. */
+    suspend fun describeMeal(text: String, onMissing: (List<String>) -> Unit): List<DetectedFood> = reader(onMissing).read(text)
+
+    suspend fun describeAgain(
+        text: String, foods: List<DetectedFood>, missing: List<String>, onMissing: (List<String>) -> Unit
+    ): List<DetectedFood> = reader(onMissing).lookAgain(text, foods, missing)
+
+    // More rounds than online: prompt and answer share 4096 tokens here, so a long meal is cut off after a few dishes.
+    private fun reader(onMissing: (List<String>) -> Unit) =
+        DescriptionReader(rounds = 4, prompt = FoodPrompts::describe, onMissing = onMissing) { prompt, _ -> askAboutText(prompt) }
+
+    private suspend fun askAboutText(prompt: String): String {
         ensureLoaded()
-        val engine = llm ?: return emptyList()
-        val prompt = FoodPrompts.describe(text)
-        val raw = mutex.withLock {
+        val engine = llm ?: return ""
+        return mutex.withLock {
             withContext(Dispatchers.Default) {
                 val sessionOptions = LlmInferenceSessionOptions.builder()
                     .setTopK(40)
@@ -83,7 +95,6 @@ class LlmIngredientEngine(
                 }
             }
         }
-        return FoodJsonParser.parseFoods(raw)
     }
 
     // ---- Vision path: photo -> every food on the plate ----

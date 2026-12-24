@@ -20,6 +20,10 @@ object Condiments {
         // tomato / chilli
         "ketchup", "kečup", "кетчуп", "bbq sauce", "barbecue sauce", "hot sauce", "sriracha", "salsa",
         "sweet chili sauce", "sweet chilli sauce", "chilli sauce", "chili sauce", "tabasco",
+        // eastern European and other table sauces
+        "adjika", "ajika", "adzhika", "adžika", "adjika sauce", "аджика", "аджика соус", "tkemali", "ткемали", "satsebeli", "сацебели",
+        "сацебелі", "ajvar", "айвар", "horseradish", "хрен", "хрін", "křen", "chren", "sour cream", "сметана", "smetana", "zakysaná smetana",
+        "kyslá smotana", "chimichurri", "harissa", "wasabi", "tomato sauce", "shashlik sauce",
         // mustard
         "mustard", "hořčice", "horčica", "гірчиця", "горчица", "honey mustard", "dijon mustard",
         // dressings

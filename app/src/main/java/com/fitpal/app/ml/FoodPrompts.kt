@@ -35,8 +35,11 @@ object FoodPrompts {
         with three items, named as a person would say it ("Cottage cheese with sour cream & chocolate
         dressing"); "chicken, rice and broccoli" = ONE food. Split ONLY when the words clearly say it was
         served apart: a side ("with a side salad"), another course ("then"), or a dessert. "Fish and chips
-        with a side salad" = "Fish and chips" + "Side salad"; "soup, then cake" = two foods. When unsure,
-        ONE dish. Drinks are always their own food. A sauce or dressing is an item INSIDE the dish it comes with. A ready-made sauce, dressing, condiment, cheese or
+        with a side salad" = "Fish and chips" + "Side salad"; "soup, then cake" = two foods. Complete dishes
+        that each have their own name (shashlik, Olivier salad, Mimosa salad) are separate foods too. When unsure,
+        ONE dish. Drinks are always their own food. A sauce or dressing is an item INSIDE the dish it comes with
+        ("shashlik with adjika" = ONE food with two items). Include EVERYTHING the user named: each food's "said"
+        lists the user's own words it covers, copied exactly, and no words may be left out. A ready-made sauce, dressing, condiment, cheese or
         bread is ONE item named as itself ("Tartar sauce"), never split into its recipe. Anything that is drunk — water, coffee, tea, juice, soda, energy drinks, milk, kefir, smoothies, shakes (protein shakes too), beer, wine, cocktails — is a DRINK: "isDrink":true, amount in ml. If the user states a total weight (e.g.
         "650g"), make the item weights sum to it.
         Then give EVERY dish with 2 or more items a "choices" array with AT LEAST ONE choice (at most
@@ -59,7 +62,7 @@ object FoodPrompts {
         cheese/fatty/fried 250-450, oils ~880. A bowl of light soup is NOT calorie-dense.
         Plain water (tap, mineral, sparkling), black coffee, plain tea and diet drinks are 0 kcal.
         Reply with ONLY a JSON object in exactly this format and nothing else:
-        {"foods":[{"name":"Coca-Cola","isDrink":true,"grams":330,"items":[{"name":"Coca-Cola","grams":330,"kcalPer100g":42,"proteinPer100g":0,"fatPer100g":0,"carbsPer100g":11,"fiberPer100g":0,"waterMlPer100":89,"vitA":0,"vitC":0,"vitD":0,"calcium":0,"iron":0,"potassium":0,"sodium":5,"b12":0,"folate":0,"b6":0,"magnesium":1,"zinc":0,"vitE":0,"caffeine":10,"group":"drink"}],"choices":[]}]}
+        {"foods":[{"name":"Coca-Cola","said":["coca-cola"],"isDrink":true,"grams":330,"items":[{"name":"Coca-Cola","grams":330,"kcalPer100g":42,"proteinPer100g":0,"fatPer100g":0,"carbsPer100g":11,"fiberPer100g":0,"waterMlPer100":89,"vitA":0,"vitC":0,"vitD":0,"calcium":0,"iron":0,"potassium":0,"sodium":5,"b12":0,"folate":0,"b6":0,"magnesium":1,"zinc":0,"vitE":0,"caffeine":10,"group":"drink"}],"choices":[]}]}
         Use realistic per-100 values and a realistic serving (grams for food, ml for drinks).
         vitA = vitamin A mcg, vitC = vitamin C mg, vitD = vitamin D mcg,
         calcium/iron/potassium/sodium = mg, b12 = vitamin B12 mcg, folate = mcg,
@@ -71,7 +74,12 @@ object FoodPrompts {
 
     /** Online text path — leaner than [describe] (the capable model needs less coaxing). */
     fun describeOnline(food: String): String = """
-        The user ate or drank: "$food". Return ONLY JSON: {"foods":[ ... ]}.
+        The user ate or drank: "$food".
+        Return ONLY JSON: {"parts":[ ... ],"notFood":[ ... ],"foods":[ ... ]}.
+        - "parts" comes first: every food, drink and sauce the user named, in order, in the user's EXACT words
+          (same language and spelling). "notFood": the words that aren't food ("at home", "very tasty"), else [].
+        - "foods" must then cover EVERY part. Each food has "said": the parts it covers, copied exactly. Every
+          part is in exactly one food's "said"; never leave one out, however long the list is.
         - A packaged product or DRINK ("Coca-Cola", "orange juice") = ONE food, "isDrink":true, a
           single item — don't split it into chemicals.
         - A home-cooked / composite dish ("chilli con carne", "okroshka") = ONE food, "isDrink":false,
@@ -83,8 +91,11 @@ object FoodPrompts {
           food with those three items; "chicken, rice and broccoli" = one food). Name it as a person would
           ("Cottage cheese with sour cream & chocolate dressing"). Split only for what was clearly served
           apart: a side ("fish and chips with a side salad" = "Fish and chips" + "Side salad"), another
-          course ("soup, then ..."), or a dessert. When unsure, one dish. Every drink is its own food.
-        - A sauce or dressing is an item INSIDE the dish it comes with. A ready-made product (sauce, dressing, condiment, cheese, bread) is ONE
+          course ("soup, then ..."), or a dessert. Complete dishes that each have their own name (shashlik,
+          Olivier salad, Mimosa salad: a table with several dishes) are separate foods too. When unsure, one
+          dish. Every drink is its own food.
+        - A sauce or dressing is an item INSIDE the dish it comes with, never a food of its own next to it
+          ("shashlik with adjika" = one food with two items). A ready-made product (sauce, dressing, condiment, cheese, bread) is ONE
           item named as itself ("Tartar sauce"), never split into its recipe.
         - Anything that is drunk — water, coffee, tea, juice, soda, energy drinks, milk, kefir, smoothies, shakes (protein shakes too), beer, wine, cocktails — is a DRINK: "isDrink":true, amount in ml.
         - "choices": EVERY dish with 2 or more items gets AT LEAST ONE (up to 3, most important
@@ -107,8 +118,20 @@ object FoodPrompts {
         Realistic calorie densities (light soup 25-60, salad/veg 15-120, cooked grains 110-160,
         fried/fatty 250-450, oil ~880). Never 0 kcal for a real food, but plain water (tap, mineral,
           sparkling), black coffee, plain tea and diet/zero drinks ARE 0 kcal. Estimate every field honestly.
-        Example food: {"name":"Coca-Cola","isDrink":true,"grams":330,"items":[{"name":"Coca-Cola","grams":330,"kcalPer100g":42,"proteinPer100g":0,"fatPer100g":0,"carbsPer100g":11,"fiberPer100g":0,"waterMlPer100":89,"vitA":0,"vitC":0,"vitD":0,"calcium":0,"iron":0,"potassium":0,"sodium":5,"b12":0,"folate":0,"b6":0,"magnesium":1,"zinc":0,"vitE":0,"caffeine":10,"group":"drink"}],"choices":[]}
+        Example food: {"name":"Coca-Cola","said":["a can of coke"],"isDrink":true,"grams":330,"items":[{"name":"Coca-Cola","grams":330,"kcalPer100g":42,"proteinPer100g":0,"fatPer100g":0,"carbsPer100g":11,"fiberPer100g":0,"waterMlPer100":89,"vitA":0,"vitC":0,"vitD":0,"calcium":0,"iron":0,"potassium":0,"sodium":5,"b12":0,"folate":0,"b6":0,"magnesium":1,"zinc":0,"vitE":0,"caffeine":10,"group":"drink"}],"choices":[]}
     """.trimIndent()
+
+    /**
+     * The follow-up when an answer left out part of the description ([DescriptionReader]): the engine's own
+     * description [prompt] for only the [missing] words, with the whole text and the [found] dishes for context.
+     */
+    fun describeMissing(text: String, missing: List<String>, found: List<DetectedFood>, prompt: (String) -> String): String =
+        prompt(missing.joinToString(", ")) + "\n\n" + """
+        This is a second look. The user's whole description was: "$text".
+        Already noted, do NOT return these again: ${found.joinToString("; ") { f -> f.label + " (" + f.ingredients.joinToString(", ") { it.name } + ")" }}.
+        Return only the foods for the words left out: ${missing.joinToString(", ") { "\"$it\"" }}. Words that are already
+        part of a noted dish, or aren't food, go in a top-level "notFood" list, copied exactly.
+        """.trimIndent()
 
     /**
      * "Edit with AI": re-evaluate a WHOLE already-identified food from a natural-language correction

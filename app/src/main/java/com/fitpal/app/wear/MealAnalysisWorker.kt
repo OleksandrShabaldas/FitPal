@@ -61,7 +61,8 @@ class MealAnalysisWorker(
             jobManager.setResult(
                 outcome.foods, emptyList(), insights = null,
                 source = outcome.source,
-                onlineError = outcome.onlineError.takeIf { outcome.source.isOffline }
+                onlineError = outcome.onlineError.takeIf { outcome.source.isOffline },
+                missing = outcome.missing
             )
             AiJobNotifications.postMealDone(applicationContext)
             Result.success()
@@ -82,7 +83,9 @@ class MealAnalysisWorker(
     private class PrimaryOutcome(
         val foods: List<DetectedFood>,
         val source: AiSource,
-        val onlineError: String?
+        val onlineError: String?,
+        /** Words of the description no food covers. */
+        val missing: List<String> = emptyList()
     )
 
     /**
@@ -91,6 +94,7 @@ class MealAnalysisWorker(
      * tap a button). Mirrors AnalysisService's text path.
      */
     private suspend fun analyzePrimary(description: String): PrimaryOutcome {
+        var missing = emptyList<String>()
         var tryOnline = pipeline.canUseOnline()
         var onlineError: String? = if (tryOnline) null else pipeline.offlineReason()
         while (true) {
@@ -104,8 +108,8 @@ class MealAnalysisWorker(
                     FallbackChoice.CANCEL -> throw AnalysisCancelledException()
                     FallbackChoice.USE_ON_DEVICE -> {
                         progress("Reading your description on-device…", AiSource.offline())
-                        val foods = pipeline.describeMealLocal(description)
-                        return PrimaryOutcome(foods, AiSource.offline(), onlineError)
+                        val foods = pipeline.describeMealLocal(description) { missing = it }
+                        return PrimaryOutcome(foods, AiSource.offline(), onlineError, missing = missing)
                     }
                 }
             }
@@ -122,14 +126,14 @@ class MealAnalysisWorker(
                     }
                     try {
                         pipeline.describeMealOnline(
-                            description, onModel = { model = it }
+                            description, onModel = { model = it }, onMissing = { missing = it }
                         ) { msg -> progressChannel.trySend(msg) }
                     } finally {
                         progressChannel.close()
                         pump.join()
                     }
                 }
-                return PrimaryOutcome(foods, AiSource.online(model), null)
+                return PrimaryOutcome(foods, AiSource.online(model), null, missing = missing)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -115,7 +115,40 @@ object FoodJsonParser {
             ?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }
             ?: salvageArrayObjects(raw)
 
-        return foodObjects.mapNotNull { foodFromObject(it) }
+        return allFoodObjects(raw, foodObjects).mapNotNull { foodFromObject(it) }
+    }
+
+    /**
+     * Every food in the reply. A model that closes its list too early and carries on ("]}, {"name":…") still parses,
+     * as only the first part, and the rest used to vanish without a trace. So the raw text is read too, and wins when
+     * it holds more foods.
+     */
+    private fun allFoodObjects(raw: String, parsed: List<JSONObject>): List<JSONObject> {
+        val found = salvageArrayObjects(raw).filter { o ->
+            o.optString("name").isNotBlank() && (o.optJSONArray("items") ?: o.optJSONArray("ingredients") ?: o.opt("kcalPer100g")) != null
+        }
+        return if (found.size > parsed.size) found else parsed
+    }
+
+    /** A described meal: the foods with the user's words each one covers ([DescriptionReader] checks them). */
+    fun parseDescription(raw: String): DescribedMeal {
+        val json = extractJsonObject(raw)
+        val array = json?.optJSONArray("foods")
+        // The bare {"items":[…]} shape has nowhere to say it.
+        if (array == null && json?.optJSONArray("items") != null) return DescribedMeal(parseFoods(raw).map { SaidFood(it, emptyList()) })
+        val objects = array?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: salvageArrayObjects(raw)
+        return DescribedMeal(
+            foods = allFoodObjects(raw, objects).mapNotNull { o -> foodFromObject(o)?.let { SaidFood(it, phrases(o, "said")) } },
+            parts = json?.let { phrases(it, "parts") }.orEmpty(),
+            notFood = json?.let { phrases(it, "notFood") }.orEmpty()
+        )
+    }
+
+    /** A list of phrases, or a single one written as a plain string. */
+    private fun phrases(obj: JSONObject, key: String): List<String> {
+        val list = obj.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) } }
+            ?: listOfNotNull(obj.opt(key) as? String)
+        return list.map { it.trim() }.filter { it.isNotEmpty() }
     }
 
     /**
