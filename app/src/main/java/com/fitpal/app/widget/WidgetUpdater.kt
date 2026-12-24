@@ -156,7 +156,8 @@ class WidgetUpdater @Inject constructor(
             settingsRepository.waterGoalOverrideMl.map { },
             settingsRepository.waterPresets.map { },
             // The 12/24-hour clock: fasting times and "easy on sleep from …" are drawn into the widgets.
-            settingsRepository.clock24h.map { }
+            settingsRepository.clock24h.map { },
+            settingsRepository.landEnabled.map { }
         )
     }
 }

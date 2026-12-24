@@ -57,7 +57,7 @@ enum class LayoutPreset(val label: String, val blurb: String) {
     fun nav(): NavConfig = when (this) {
         MINIMAL -> NavConfig(tabs = listOf(NavTab.HOME, NavTab.ANALYTICS, NavTab.SETTINGS))
         QUICK_LOGGER -> NavConfig(plus = PlusAction.CAMERA)
-        DATA_NERD -> NavConfig(tabs = listOf(NavTab.HOME, NavTab.ANALYTICS, NavTab.COACH, NavTab.SETTINGS), labels = true)
+        DATA_NERD -> NavConfig(tabs = NavConfig.DEFAULT_TABS, labels = true)
         else -> NavConfig()
     }
 }

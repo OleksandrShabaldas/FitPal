@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Icecream
+import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -80,6 +81,7 @@ val Feature.color: Color
         Feature.LIMITS -> DessertColor
         Feature.COACH -> GoldLight
         Feature.PLANNER -> com.fitpal.app.ui.theme.AccentRecords
+        Feature.LAND -> com.fitpal.app.ui.theme.AccentTrends
     }
 
 val Feature.icon: ImageVector
@@ -89,6 +91,7 @@ val Feature.icon: ImageVector
         Feature.LIMITS -> Icons.Default.Icecream
         Feature.COACH -> Icons.Default.AutoAwesome
         Feature.PLANNER -> Icons.Default.RestaurantMenu
+        Feature.LAND -> Icons.Default.Landscape
     }
 
 /** The one-sentence explanation at the top of a feature's setup. */
@@ -99,6 +102,7 @@ val Feature.setupSentence: String
         Feature.LIMITS -> "Pick the treats to keep an eye on and a daily cap for each. You'll get a heads-up as you get close."
         Feature.COACH -> "Your day, week and month read back to you — what stood out, one thing to focus on, and a question about the why."
         Feature.PLANNER -> "Tell it what you have and what you feel like; it writes complete recipes that fit your day. Allergies are never used."
+        Feature.LAND -> "Every day you log becomes a tile: bread grows fields, vegetables grow trees, steps raise mountains, and a day within your goal builds a city."
     }
 
 /** The feature's icon in its colour, on a soft circle. */
@@ -136,6 +140,11 @@ fun FeatureVisual(feature: Feature, setup: FeatureSetup = FeatureSetup(), modifi
             Feature.PLANNER -> SampleCard(
                 Icons.Default.RestaurantMenu, com.fitpal.app.ui.theme.AccentRecords, "Chicken & chickpea bowl · 580 kcal",
                 "20 min · easy · 45 g protein — uses your spinach and rice"
+            )
+            Feature.LAND -> androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(com.fitpal.app.R.drawable.land_sample), contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(16.dp))
             )
         }
     }
@@ -297,6 +306,10 @@ fun FeatureSetupControls(feature: Feature, setup: FeatureSetup, onChange: (Featu
                 }
                 Text("The rest of your food profile is on the Coach tab.", style = MaterialTheme.typography.bodySmall, color = CreamFaint)
             }
+            Feature.LAND -> Text(
+                "It gets its own tab, and everything happens on your phone. One new thing at a time, about a minute a day.",
+                style = MaterialTheme.typography.bodySmall, color = CreamFaint
+            )
         }
     }
 }

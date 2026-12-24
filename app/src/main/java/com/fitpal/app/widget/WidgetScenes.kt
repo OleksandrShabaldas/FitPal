@@ -51,6 +51,8 @@ internal class WidgetScene(
     val actionHeightDp: Float = 0f,
     val actionsFill: Boolean = false,
     val timer: SceneTimer? = null,
+    /** Fills the whole card instead of the look's own background (FitLand's picture). */
+    val photo: android.graphics.Bitmap? = null,
     val draw: (WidgetPainter, Canvas, Float, Float) -> Unit = { _, _, _, _ -> }
 ) {
     /** The main area's height (dp) inside a content area [contentHeightDp] tall. */
@@ -80,6 +82,7 @@ internal object WidgetScenes {
         WidgetKind.WEIGHT -> weight(d, w, h)
         WidgetKind.CAFFEINE -> caffeine(d, w, h)
         WidgetKind.HABIT -> habit(d, w, h)
+        WidgetKind.LAND -> land(d, w, h)
     }
 
     private val home = WidgetTarget.Open(Screen.Home.route, focusToday = true)
@@ -696,6 +699,47 @@ internal object WidgetScenes {
         }
         if (line.isNotEmpty()) out += line
         return out
+    }
+
+    // ======================== FITLAND (docs/redesign/game/spec.md) ========================
+
+    /** The land itself, edge to edge. Its name at the foot, and one thing that waits: a new tile, or somebody to throw out. */
+    private fun land(d: WidgetData, w: Float, h: Float): WidgetScene {
+        val l = d.land
+        val open = WidgetTarget.Open(Screen.Land.route)
+        if (l != null && !l.on) {
+            return WidgetScene("FitLand is off. Turn it on in FitPal.", WidgetTarget.Open(Screen.SettingsCategory.buildRoute("features", "features"))) { p, c, W, H ->
+                message(p, c, W, H, WidgetIcon.LAND, p.tone(Tone.GOLD), "FitLand is off", "Turn on in FitPal")
+            }
+        }
+        val g = l?.glance
+        if (g == null || l.picture == null) {
+            return WidgetScene("Your land is waiting. Tap to begin.", open) { p, c, W, H ->
+                message(p, c, W, H, WidgetIcon.LAND, p.tone(Tone.GOLD), "Your land is waiting", "Tap to begin")
+            }
+        }
+        val name = g.biggest ?: "Your land"
+        val size = listOfNotNull(g.rank, "${g.tiles} tiles").joinToString(" · ")
+        val waits = when {
+            g.waiting -> "New tile"
+            g.foes > 0 -> if (g.foes == 1) "1 intruder" else "${g.foes} intruders"
+            else -> null
+        }
+        return WidgetScene(listOfNotNull("FitLand. $name, $size", waits).joinToString(". "), open, photo = l.picture) { p, c, W, H ->
+            val cream = 0xFFF5ECE0.toInt()
+            val small = p.text(min(p.dp(12f), H * 0.12f), 0xD9F5ECE0.toInt(), weight = 550)
+            val big = p.text(min(p.dp(18f), H * 0.17f), cream, weight = 600, serif = true)
+            p.drawFit(c, size, 0f, H, small, W)
+            p.drawFit(c, name, 0f, H - small.textSize * 1.45f, big, W)
+            if (waits != null) {
+                val t = p.text(min(p.dp(12f), H * 0.13f), if (g.waiting) 0xFF2E1C05.toInt() else 0xFFFFFFFF.toInt(), weight = 650)
+                val padX = t.textSize * 0.75f
+                val tall = t.textSize * 1.9f
+                val wide = min(W, t.measureText(waits) + padX * 2)
+                c.drawRoundRect(RectF(0f, 0f, wide, tall), tall / 2f, tall / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (g.waiting) 0xFFF3CE7C.toInt() else 0xFF7330CF.toInt() })
+                p.drawFit(c, waits, padX, p.baselineFor(t, tall / 2f), t, wide - padX * 2)
+            }
+        }
     }
 
     // ======================== shared bits ========================

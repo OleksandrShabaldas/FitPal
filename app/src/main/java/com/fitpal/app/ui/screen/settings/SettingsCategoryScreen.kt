@@ -866,7 +866,7 @@ private fun PersonalizeSection(onCustomizeScreen: (String) -> Unit) {
     Box(modifier = Modifier.fillMaxWidth().glass()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text("Customize screens", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text("Order, show or hide, and size each screen's cards. Home can also be arranged in place from the slider icon in its header.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Order, show or hide, and size each screen's cards. Home can also be arranged in place: hold any card.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
             com.fitpal.app.domain.model.ScreenWidgets.screens.forEach { screenId ->
                 Row(
@@ -1866,7 +1866,7 @@ private fun DataSection(viewModel: SettingsViewModel) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text("Your data", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "Back up your meals, weights, steps and exercises — plus your look, screen layouts and bottom bar — or restore from a backup. The downloaded food database and the app icon aren't included.",
+                "Back up your meals, weights, steps and exercises — plus FitLand, your look, screen layouts and bottom bar — or restore from a backup. The downloaded food database and the app icon aren't included.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1896,7 +1896,7 @@ private fun DataSection(viewModel: SettingsViewModel) {
         FpAlertDialog(
             onDismissRequest = { showClearConfirm = false },
             title = { Text("Clear all data?") },
-            text = { Text("This permanently deletes all your logged meals, weights, steps, exercises and saved foods. Your downloaded food database stays. This can't be undone.") },
+            text = { Text("This permanently deletes all your logged meals, weights, steps, exercises, saved foods and your FitLand land. Your downloaded food database stays. This can't be undone.") },
             confirmButton = {
                 TextButton(onClick = { showClearConfirm = false; viewModel.clearData() }) {
                     Text("Delete everything", color = MaterialTheme.colorScheme.error)

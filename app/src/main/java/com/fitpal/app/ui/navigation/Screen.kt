@@ -41,6 +41,8 @@ sealed class Screen(val route: String) {
     data object Barcode : Screen("barcode")
     data object Analytics : Screen("analytics")
     data object Collection : Screen("collection")
+    /** FitLand, the game (docs/redesign/game/spec.md). */
+    data object Land : Screen("land")
     /** The Coach tab (docs/redesign/10): today's overview, reviews and the meal planner. */
     data object Coach : Screen("coach")
     /** "Your food profile" — the planner's permanent form. */

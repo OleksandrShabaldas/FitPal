@@ -8,6 +8,7 @@ recognition, a cloud model, and Wear OS sync are opt-in extras layered on top of
 - 🧠 Food recognition runs **on-device** (private, free, no internet) or, if you add your own key,
   on **Google Gemini** for sharper results — it falls back automatically
 - 📊 Analytics, a daily "balance" score, AI-written daily/weekly/monthly reviews
+- 🏝️ FitLand, a small strategy game: every day you log becomes a tile of land, made from what you ate and walked
 - ⌚ A Galaxy Watch companion for quick water/meal/exercise logging and live stats
 - 🔒 No account, no server, no ads. Your data stays on your phone unless you export it yourself
 
@@ -216,6 +217,7 @@ For the on-device AI and the offline food-database tooling, see
   if you redistribute any exported data file).
 - On-device AI: Google's **Gemma 3n**, via [MediaPipe](https://ai.google.dev/edge/mediapipe).
 - Online AI: Google **Gemini**, via the public Gemini API (a personal API key you provide).
+- FitLand is drawn with [three.js](https://threejs.org) (MIT).
 - Fonts: Fraunces and Inter (OFL-licensed; see `app/src/main/assets/licenses/`).
 
 This is a personal project, shared as-is with no warranty.

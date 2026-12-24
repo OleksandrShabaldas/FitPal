@@ -100,10 +100,13 @@ class FitPalActivity : ComponentActivity() {
                 ) {
                     val navConfig by settingsRepository.navConfig.collectAsStateWithLifecycle()
                     val coachOn by settingsRepository.coachEnabled.collectAsStateWithLifecycle()
+                    val landOn by settingsRepository.landEnabled.collectAsStateWithLifecycle()
                     FitPalNavHost(
                         // A feature's tab goes with the feature (Settings → Features), and comes back with it.
                         navConfig = navConfig.copy(
-                            tabs = navConfig.tabs.filter { it != com.fitpal.app.domain.model.NavTab.COACH || coachOn }
+                            tabs = navConfig.tabs.filter {
+                                (it != com.fitpal.app.domain.model.NavTab.COACH || coachOn) && (it != com.fitpal.app.domain.model.NavTab.LAND || landOn)
+                            }
                         ),
                         pendingRoute = pendingRoute,
                         onPendingRouteHandled = { pendingRoute = null },

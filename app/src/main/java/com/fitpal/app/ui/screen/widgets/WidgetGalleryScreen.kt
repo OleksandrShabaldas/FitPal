@@ -63,15 +63,20 @@ import javax.inject.Inject
  * brand-new user), the previews use sample numbers instead — a gallery of empty rings sells nothing.
  */
 @HiltViewModel
-class WidgetGalleryViewModel @Inject constructor(dataSource: WidgetDataSource) : ViewModel() {
-    private val _data = MutableStateFlow(WidgetData.sample())
+class WidgetGalleryViewModel @Inject constructor(
+    dataSource: WidgetDataSource,
+    @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context
+) : ViewModel() {
+    private val sample = WidgetData.sample(android.graphics.BitmapFactory.decodeResource(context.resources, com.fitpal.app.R.drawable.land_sample))
+    private val _data = MutableStateFlow(sample)
     val data: StateFlow<WidgetData> = _data
 
     init {
         viewModelScope.launch {
             runCatching { dataSource.load(WidgetKind.entries.toSet()) }.getOrNull()
                 ?.takeIf { it.hasGoal }
-                ?.let { _data.value = it }
+                // No land drawn yet: show the sample one, so there's something to see.
+                ?.let { _data.value = if (it.land?.picture == null) it.copy(land = sample.land) else it }
         }
     }
 }

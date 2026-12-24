@@ -37,6 +37,8 @@
     <string name="widget_label_weight">Weight</string>
     <string name="widget_weight_description">Your latest weigh-in and which way it\'s heading.</string>
     <string name="widget_label_caffeine">Caffeine</string>
+    <string name="widget_label_land">FitLand</string>
+    <string name="widget_land_description">Your land as it stands today, and whether a new tile is waiting.</string>
     <string name="widget_label_habit">Your new habit</string>
     <string name="widget_habit_description">The habit you\'re practising with your coach, in your own words.</string>
     <string name="widget_caffeine_description">How much caffeine is still in you, and when it\'s easy on sleep.</string>

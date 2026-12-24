@@ -62,7 +62,8 @@ internal fun NavBarSection(viewModel: SettingsViewModel) {
         Spacer(Modifier.height(10.dp))
         val featuresOn by viewModel.featuresOn.collectAsStateWithLifecycle()
         val coachOn = com.fitpal.app.domain.model.Feature.COACH in featuresOn
-        NavTab.entries.filter { it != NavTab.COACH || coachOn }.forEach { tab ->
+        val landOn = com.fitpal.app.domain.model.Feature.LAND in featuresOn
+        NavTab.entries.filter { (it != NavTab.COACH || coachOn) && (it != NavTab.LAND || landOn) }.forEach { tab ->
             val on = tab in shown
             val locked = tab == NavTab.HOME || tab == NavTab.SETTINGS
             val index = shown.indexOf(tab)

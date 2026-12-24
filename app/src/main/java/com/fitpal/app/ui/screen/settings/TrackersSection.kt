@@ -63,7 +63,7 @@ import com.fitpal.app.ui.theme.glassSoft
  * Settings → Home & screens → Trackers on Home (docs/redesign/05): where each tracker that's in use
  * shows — main card (fasting), card, small card, the strip, or off Home — with a preview of the
  * strip on top so every choice is visible as it's made. Below: the strip's style and, when a row
- * has three, which one is bigger. The order is Home's own (arrange it from Home's slider icon).
+ * has three, which one is bigger. The order is Home's own (arrange it by holding a card on Home).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

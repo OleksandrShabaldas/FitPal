@@ -25,11 +25,21 @@ object GoalAdherence {
         bmrFloor: Float
     ): Boolean {
         if (calories <= 0f || targetCalories <= 0) return false
-        val t = targetCalories.toFloat()
+        return calories in range(goal, targetCalories, targetCalories, bmrFloor)
+    }
+
+    /**
+     * From how much to how much a day counts as on goal. [budget] is the base target plus the day's activity and sets
+     * the top; the bottom comes from the [baseTarget] alone, so nobody has to eat their steps and workouts back
+     * (FitLand, docs/redesign/game/spec.md). The floor never rises above the budget.
+     */
+    fun range(goal: FitnessGoal, baseTarget: Int, budget: Int, bmrFloor: Float): ClosedFloatingPointRange<Float> {
+        val b = baseTarget.toFloat()
+        val top = budget.toFloat()
         return when (goal) {
-            FitnessGoal.LOSE_FAT -> calories in bmrFloor..t
-            FitnessGoal.BUILD_MUSCLE -> calories in t..(t + SURPLUS_CEILING)
-            FitnessGoal.MAINTAIN, FitnessGoal.RECOMP -> calories in (t * (1 - BAND))..(t * (1 + BAND))
+            FitnessGoal.LOSE_FAT -> bmrFloor.coerceAtMost(top)..top
+            FitnessGoal.BUILD_MUSCLE -> b.coerceAtMost(top)..(top + SURPLUS_CEILING)
+            FitnessGoal.MAINTAIN, FitnessGoal.RECOMP -> (b * (1 - BAND)).coerceAtMost(top)..(top * (1 + BAND))
         }
     }
 

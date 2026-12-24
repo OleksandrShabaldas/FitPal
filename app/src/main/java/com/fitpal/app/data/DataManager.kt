@@ -44,7 +44,9 @@ class DataManager @Inject constructor(
         // Menus the coach read for "What should I order?" (2.20, text only).
         "menu_scans",
         // Your new habit and the habits you've built (2.20).
-        "habits"
+        "habits",
+        // FitLand: the land being played and the finished ones (2.23). Pictures are redrawn, not backed up.
+        "lands"
     )
 
     /** Write all user data as JSON to [uri]. Returns true on success. */
@@ -78,6 +80,7 @@ class DataManager @Inject constructor(
             // The coach and the meal planner (docs/redesign/10).
             root.put("coach_enabled", settings.coachEnabled.value)
             root.put("planner_enabled", settings.plannerEnabled.value)
+            root.put("land_enabled", settings.landEnabled.value)
             root.put("food_profile", JSONObject(settings.foodProfile.value.toJson()))
             settings.lastPlanRequest.takeIf { it.isNotBlank() }?.let { root.put("last_plan_request", JSONObject(it)) }
             root.put("dismissed_suggestions", JSONArray(settings.dismissedSuggestions.value.toList()))
@@ -153,6 +156,7 @@ class DataManager @Inject constructor(
             if (root.has("clock_24h")) settings.setClock24h(root.optBoolean("clock_24h", false))
             if (root.has("coach_enabled")) settings.setCoachEnabled(root.optBoolean("coach_enabled", true))
             if (root.has("planner_enabled")) settings.setPlannerEnabled(root.optBoolean("planner_enabled", true))
+            if (root.has("land_enabled")) settings.setLandEnabled(root.optBoolean("land_enabled", true))
             root.optJSONObject("food_profile")?.let { settings.setFoodProfile(com.fitpal.app.domain.model.FoodProfile.fromJson(it.toString())) }
             root.optJSONObject("last_plan_request")?.let { settings.lastPlanRequest = it.toString() }
             root.optJSONArray("dismissed_suggestions")?.let { arr ->
@@ -209,6 +213,8 @@ class DataManager @Inject constructor(
             runCatching { database.openHelper.writableDatabase.execSQL("DELETE FROM $table") }
         }
         database.aiReviewDao().clearAll()
+        // FitLand starts over with the log it grew from.
+        database.landDao().clearAll()
     }
 
     private fun dumpTable(db: SupportSQLiteDatabase, table: String): JSONArray =

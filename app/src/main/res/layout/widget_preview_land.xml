@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget picker preview: "FitLand". The real widget draws itself; this stands in until then. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_bg_blue"
+    android:clipToOutline="true">
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/widget_label_land"
+        android:scaleType="centerCrop"
+        android:src="@drawable/land_sample" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_margin="14dp"
+        android:fontFamily="serif"
+        android:shadowColor="#CC1A1024"
+        android:shadowRadius="8"
+        android:text="Larkhill"
+        android:textColor="#FFF5ECE0"
+        android:textSize="18sp" />
+</FrameLayout>

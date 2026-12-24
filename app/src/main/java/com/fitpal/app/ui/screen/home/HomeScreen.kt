@@ -727,7 +727,7 @@ fun HomeScreen(
                 }
 
                 // Cards below the header, in the user's layout (Settings → Home & screens, or the
-                // slider icon in the header — or hold a card): order, shown/hidden, size and style. Two
+                // hold a card): order, shown/hidden, size and style. Two
                 // Small cards share a row. The strip and the meals keep their own long-press.
                 run {
                     val hold: (com.fitpal.app.domain.model.ResolvedCard) -> Modifier = { c ->

@@ -69,7 +69,12 @@ internal enum class WidgetIcon(vararg val paths: String) {
     FLAME(
         "M13.5,0.67s0.74,2.65 0.74,4.8c0,2.06 -1.35,3.73 -3.41,3.73 -2.07,0 -3.63,-1.67 -3.63,-3.73l0.03,-0.36C5.21,7.51 4,10.62 4,14c0,4.42 3.58,8 8,8s8,-3.58 8,-8C20,8.61 17.41,3.8 13.5,0.67zM11.71,19c-1.78,0 -3.22,-1.4 -3.22,-3.14 0,-1.62 1.05,-2.76 2.81,-3.12 1.77,-0.36 3.6,-1.21 4.62,-2.58 0.39,1.29 0.59,2.65 0.59,4.04 0,2.65 -2.15,4.8 -4.8,4.8z"
     ),
-    BOOKMARK("M17,3H7c-1.1,0 -1.99,0.9 -1.99,2L5,21l7,-3 7,3V5c0,-1.1 -0.9,-2 -2,-2z");
+    BOOKMARK("M17,3H7c-1.1,0 -1.99,0.9 -1.99,2L5,21l7,-3 7,3V5c0,-1.1 -0.9,-2 -2,-2z"),
+    LAND(
+        "M12,2.6L17,6.9H15.8V11.4H8.2V6.9H7Z",
+        "M6.6,10.4H7V12.6H17V10.4H17.4L21.6,13.8L17.2,17.4H6.8L2.4,13.8Z",
+        "M2.4,15.6L6.8,19.2H17.2L21.6,15.6V17.6L17.2,21.2H6.8L2.4,17.6Z"
+    );
 
     /** Parsed once; an icon that somehow fails to parse is simply skipped, never a crash. */
     val parsed: List<Path> by lazy { paths.mapNotNull { runCatching { PathParser.createPathFromPathData(it) }.getOrNull() } }
@@ -233,6 +238,20 @@ internal class WidgetPainter(val context: Context, val style: WidgetStyle, val s
                 }
                 canvas.drawRoundRect(inset(card, 0.5f), radius, radius, hairline(0x1F2B211B))
             }
+        }
+    }
+
+    /** [picture] as the whole card, cropped to fill it, darker at the foot so light words read on it. */
+    fun photo(canvas: Canvas, w: Float, h: Float, picture: Bitmap, radius: Float) {
+        val card = RectF(0f, 0f, w, h)
+        rounded(canvas, card, radius) {
+            val s = max(w / picture.width, h / picture.height)
+            val pw = picture.width * s
+            val ph = picture.height * s
+            canvas.drawBitmap(picture, null, RectF((w - pw) / 2f, (h - ph) / 2f, (w + pw) / 2f, (h + ph) / 2f), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+            canvas.drawRect(card, Paint().apply {
+                shader = LinearGradient(0f, h * 0.45f, 0f, h, 0x001A1024, 0xD91A1024.toInt(), Shader.TileMode.CLAMP)
+            })
         }
     }
 

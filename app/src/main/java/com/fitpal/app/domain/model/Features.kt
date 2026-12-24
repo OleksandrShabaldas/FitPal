@@ -5,6 +5,7 @@ package com.fitpal.app.domain.model
  * shows nothing anywhere but the Features page and its own settings. Calories and macros, meals,
  * water, steps, weight and exercise are core: they can be moved off Home but never turned off.
  * The AI coach and the meal planner came with the Coach tab (docs/redesign/10); the planner needs the coach.
+ * FitLand is the game (docs/redesign/game/spec.md): on by default, and off takes its tab and widget with it.
  */
 enum class Feature(
     val id: String,
@@ -18,7 +19,8 @@ enum class Feature(
     CAFFEINE("caffeine", "Caffeine", "What's still in you, and when it'll let you sleep", "caffeine"),
     LIMITS("limits", "Food limits", "A daily cap for treats, with a heads-up as you get close", "rules"),
     COACH("coach", "AI coach", "Daily and weekly overviews that ask about the why", "ai"),
-    PLANNER("planner", "Meal planner", "Complete recipes that fit your day, to log or schedule", null);
+    PLANNER("planner", "Meal planner", "Complete recipes that fit your day, to log or schedule", null),
+    LAND("land", "FitLand", "A land that grows by one tile for every day you log", null);
 
     companion object {
         fun byId(id: String): Feature? = entries.firstOrNull { it.id == id }

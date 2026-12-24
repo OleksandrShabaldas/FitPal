@@ -30,7 +30,12 @@ data class Ingredient(
      * barcode — so the background check can fill the database's gaps (fibre, vitamins…) once and
      * cache them per food. Null for AI-made and hand-typed ingredients.
      */
-    val sourceFoodId: Int? = null
+    val sourceFoodId: Int? = null,
+    /**
+     * What it mostly is, in one word ([com.fitpal.app.domain.FoodGroups]): FitLand grows its land from it.
+     * Null = the AI didn't say, or the food isn't from the AI; then it's guessed from the name when needed.
+     */
+    val group: String? = null
 ) {
     /** Actual calories for this amount of this ingredient. */
     val calories: Float get() = caloriesPer100g * grams / 100f

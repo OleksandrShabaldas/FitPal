@@ -520,7 +520,8 @@ object FoodJsonParser {
             microsPer100g = parts.map { it.microsPer100g.scaledTo(it.grams) }
                 .reduce { a, b -> a + b }
                 .scaledTo(10_000f / grams),
-            caffeineMgPer100g = if (knownCaffeine.isEmpty()) null else per100(knownCaffeine.sumOf { it.toDouble() })
+            caffeineMgPer100g = if (knownCaffeine.isEmpty()) null else per100(knownCaffeine.sumOf { it.toDouble() }),
+            group = com.fitpal.app.domain.FoodGroups.OTHER
         )
     }
 
@@ -639,7 +640,9 @@ object FoodJsonParser {
             ),
             // Null (not 0) when the model left caffeine out, so the tracker knows it's unchecked
             // rather than trusting a silent "none" for a coffee.
-            caffeineMgPer100g = optNumOrNull(obj, "caffeine", "caffeineMg", "caffeinePer100g")
+            caffeineMgPer100g = optNumOrNull(obj, "caffeine", "caffeineMg", "caffeinePer100g"),
+            // One word for what it mostly is (FitLand); anything unknown is left out and guessed by name later.
+            group = com.fitpal.app.domain.FoodGroups.clean(obj.optString("group", obj.optString("foodGroup")))
         )
     }
 

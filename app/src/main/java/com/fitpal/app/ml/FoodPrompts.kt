@@ -59,13 +59,14 @@ object FoodPrompts {
         cheese/fatty/fried 250-450, oils ~880. A bowl of light soup is NOT calorie-dense.
         Plain water (tap, mineral, sparkling), black coffee, plain tea and diet drinks are 0 kcal.
         Reply with ONLY a JSON object in exactly this format and nothing else:
-        {"foods":[{"name":"Coca-Cola","isDrink":true,"grams":330,"items":[{"name":"Coca-Cola","grams":330,"kcalPer100g":42,"proteinPer100g":0,"fatPer100g":0,"carbsPer100g":11,"fiberPer100g":0,"waterMlPer100":89,"vitA":0,"vitC":0,"vitD":0,"calcium":0,"iron":0,"potassium":0,"sodium":5,"b12":0,"folate":0,"b6":0,"magnesium":1,"zinc":0,"vitE":0,"caffeine":10}],"choices":[]}]}
+        {"foods":[{"name":"Coca-Cola","isDrink":true,"grams":330,"items":[{"name":"Coca-Cola","grams":330,"kcalPer100g":42,"proteinPer100g":0,"fatPer100g":0,"carbsPer100g":11,"fiberPer100g":0,"waterMlPer100":89,"vitA":0,"vitC":0,"vitD":0,"calcium":0,"iron":0,"potassium":0,"sodium":5,"b12":0,"folate":0,"b6":0,"magnesium":1,"zinc":0,"vitE":0,"caffeine":10,"group":"drink"}],"choices":[]}]}
         Use realistic per-100 values and a realistic serving (grams for food, ml for drinks).
         vitA = vitamin A mcg, vitC = vitamin C mg, vitD = vitamin D mcg,
         calcium/iron/potassium/sodium = mg, b12 = vitamin B12 mcg, folate = mcg,
         b6 = vitamin B6 mg, magnesium/zinc = mg, vitE = vitamin E mg. All per 100 g.
         caffeine = mg per 100 g/ml (brewed coffee 40, espresso 210, energy drink 32, cola 10,
         black tea 20, green tea 12, dark chocolate 60); 0 for anything without caffeine.
+        ${com.fitpal.app.domain.FoodGroups.PROMPT_RULE}
     """.trimIndent()
 
     /** Online text path — leaner than [describe] (the capable model needs less coaxing). */
@@ -102,10 +103,11 @@ object FoodPrompts {
         milk 88, fruit/veg 80-96, cooked grains 65-70, bread 35, cheese 37, oil 0), then micros:
         vitA/vitD/b12/folate in mcg; vitC/calcium/iron/potassium/sodium/b6/magnesium/zinc/vitE in mg;
         then caffeine in mg (coffee 40, espresso 210, energy drink 32, cola 10, tea 20; 0 if none).
+        ${com.fitpal.app.domain.FoodGroups.PROMPT_RULE}
         Realistic calorie densities (light soup 25-60, salad/veg 15-120, cooked grains 110-160,
         fried/fatty 250-450, oil ~880). Never 0 kcal for a real food, but plain water (tap, mineral,
           sparkling), black coffee, plain tea and diet/zero drinks ARE 0 kcal. Estimate every field honestly.
-        Example food: {"name":"Coca-Cola","isDrink":true,"grams":330,"items":[{"name":"Coca-Cola","grams":330,"kcalPer100g":42,"proteinPer100g":0,"fatPer100g":0,"carbsPer100g":11,"fiberPer100g":0,"waterMlPer100":89,"vitA":0,"vitC":0,"vitD":0,"calcium":0,"iron":0,"potassium":0,"sodium":5,"b12":0,"folate":0,"b6":0,"magnesium":1,"zinc":0,"vitE":0,"caffeine":10}],"choices":[]}
+        Example food: {"name":"Coca-Cola","isDrink":true,"grams":330,"items":[{"name":"Coca-Cola","grams":330,"kcalPer100g":42,"proteinPer100g":0,"fatPer100g":0,"carbsPer100g":11,"fiberPer100g":0,"waterMlPer100":89,"vitA":0,"vitC":0,"vitD":0,"calcium":0,"iron":0,"potassium":0,"sodium":5,"b12":0,"folate":0,"b6":0,"magnesium":1,"zinc":0,"vitE":0,"caffeine":10,"group":"drink"}],"choices":[]}
     """.trimIndent()
 
     /**
@@ -134,13 +136,14 @@ object FoodPrompts {
             others so the items still sum to roughly the total, instead of just piling it on top.
 
             Reply with ONLY JSON in this exact shape and nothing else:
-            {"foods":[{"name":"<dish name>","isDrink":${food.isDrink},"grams":$total,"items":[{"name":"<item>","grams":<weight>,"kcalPer100g":0,"proteinPer100g":0,"fatPer100g":0,"carbsPer100g":0,"fiberPer100g":0,"waterMlPer100":0,"vitA":0,"vitC":0,"vitD":0,"calcium":0,"iron":0,"potassium":0,"sodium":0,"b12":0,"folate":0,"b6":0,"magnesium":0,"zinc":0,"vitE":0,"caffeine":0}],"choices":[]}]}
+            {"foods":[{"name":"<dish name>","isDrink":${food.isDrink},"grams":$total,"items":[{"name":"<item>","grams":<weight>,"kcalPer100g":0,"proteinPer100g":0,"fatPer100g":0,"carbsPer100g":0,"fiberPer100g":0,"waterMlPer100":0,"vitA":0,"vitC":0,"vitD":0,"calcium":0,"iron":0,"potassium":0,"sodium":0,"b12":0,"folate":0,"b6":0,"magnesium":0,"zinc":0,"vitE":0,"caffeine":0,"group":"<group>"}],"choices":[]}]}
             Per 100 $unit for each item: realistic kcalPer100g (light soup 25-60, salad/veg 15-120,
             cooked grains 110-160, lean meat 120-200, cheese/fried 250-450, oil ~880 — never 0 for a
             real food; plain water, black coffee, plain tea and diet drinks ARE 0), macros, fiber, waterMlPer100 (water 100, cola 89, juice 85, milk 88,
             fruit/veg 80-96, cooked grains 65-70, bread 35, cheese 37, oil 0), micros
             (vitA/vitD/b12/folate in mcg; vitC/calcium/iron/potassium/sodium/b6/magnesium/zinc/vitE in mg),
             and caffeine in mg (coffee 40, espresso 210, energy drink 32, cola 10, tea 20; 0 if none).
+            ${com.fitpal.app.domain.FoodGroups.PROMPT_RULE}
             Estimate every field honestly. Never add cooking water or cooking alcohol as an item.
             A ready-made sauce, dressing, condiment, cheese or bread stays ONE item named as itself —
             never split it into its recipe.
@@ -213,15 +216,16 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
         shape, but replace the foods and numbers with the real ones you see (these numbers are a
         realistic crepes-with-toppings-and-a-latte example):
         {"foods":[
-        {"name":"Crepe","isDrink":false,"grams":120,"items":[{"name":"Crepe","grams":120,"kcalPer100g":220,"proteinPer100g":6,"fatPer100g":8,"carbsPer100g":31,"fiberPer100g":1,"waterMlPer100":0,"vitA":30,"vitC":0,"vitD":1,"calcium":80,"iron":1,"potassium":120,"sodium":150,"b12":0.3,"folate":10,"b6":0.05,"magnesium":12,"zinc":0.5,"vitE":0.4,"caffeine":0}]},
-        {"name":"Whipped cream","isDrink":false,"grams":40,"items":[{"name":"Whipped cream","grams":40,"kcalPer100g":340,"proteinPer100g":2,"fatPer100g":36,"carbsPer100g":3,"fiberPer100g":0,"waterMlPer100":0,"vitA":110,"vitC":0,"vitD":0,"calcium":65,"iron":0,"potassium":75,"sodium":30,"b12":0.2,"folate":3,"b6":0.02,"magnesium":7,"zinc":0.2,"vitE":0.5,"caffeine":0}]},
-        {"name":"Caramel sauce","isDrink":false,"grams":25,"items":[{"name":"Caramel sauce","grams":25,"kcalPer100g":310,"proteinPer100g":1,"fatPer100g":9,"carbsPer100g":57,"fiberPer100g":0,"waterMlPer100":0,"vitA":0,"vitC":0,"vitD":0,"calcium":40,"iron":0,"potassium":80,"sodium":200,"b12":0,"folate":0,"b6":0,"magnesium":5,"zinc":0.1,"vitE":0,"caffeine":0}]},
-        {"name":"Strawberries","isDrink":false,"grams":50,"items":[{"name":"Strawberries","grams":50,"kcalPer100g":33,"proteinPer100g":1,"fatPer100g":0,"carbsPer100g":8,"fiberPer100g":2,"waterMlPer100":91,"vitA":1,"vitC":59,"vitD":0,"calcium":16,"iron":0,"potassium":150,"sodium":1,"b12":0,"folate":24,"b6":0.05,"magnesium":13,"zinc":0.1,"vitE":0.3,"caffeine":0}]},
-        {"name":"Latte","isDrink":true,"grams":250,"items":[{"name":"Latte","grams":250,"kcalPer100g":54,"proteinPer100g":3,"fatPer100g":2.5,"carbsPer100g":4.5,"fiberPer100g":0,"waterMlPer100":88,"vitA":30,"vitC":0,"vitD":0.5,"calcium":110,"iron":0,"potassium":150,"sodium":40,"b12":0.4,"folate":5,"b6":0.04,"magnesium":12,"zinc":0.4,"vitE":0,"caffeine":30}]}
+        {"name":"Crepe","isDrink":false,"grams":120,"items":[{"name":"Crepe","grams":120,"kcalPer100g":220,"proteinPer100g":6,"fatPer100g":8,"carbsPer100g":31,"fiberPer100g":1,"waterMlPer100":0,"vitA":30,"vitC":0,"vitD":1,"calcium":80,"iron":1,"potassium":120,"sodium":150,"b12":0.3,"folate":10,"b6":0.05,"magnesium":12,"zinc":0.5,"vitE":0.4,"caffeine":0,"group":"grain"}]},
+        {"name":"Whipped cream","isDrink":false,"grams":40,"items":[{"name":"Whipped cream","grams":40,"kcalPer100g":340,"proteinPer100g":2,"fatPer100g":36,"carbsPer100g":3,"fiberPer100g":0,"waterMlPer100":0,"vitA":110,"vitC":0,"vitD":0,"calcium":65,"iron":0,"potassium":75,"sodium":30,"b12":0.2,"folate":3,"b6":0.02,"magnesium":7,"zinc":0.2,"vitE":0.5,"caffeine":0,"group":"dairy"}]},
+        {"name":"Caramel sauce","isDrink":false,"grams":25,"items":[{"name":"Caramel sauce","grams":25,"kcalPer100g":310,"proteinPer100g":1,"fatPer100g":9,"carbsPer100g":57,"fiberPer100g":0,"waterMlPer100":0,"vitA":0,"vitC":0,"vitD":0,"calcium":40,"iron":0,"potassium":80,"sodium":200,"b12":0,"folate":0,"b6":0,"magnesium":5,"zinc":0.1,"vitE":0,"caffeine":0,"group":"sweet"}]},
+        {"name":"Strawberries","isDrink":false,"grams":50,"items":[{"name":"Strawberries","grams":50,"kcalPer100g":33,"proteinPer100g":1,"fatPer100g":0,"carbsPer100g":8,"fiberPer100g":2,"waterMlPer100":91,"vitA":1,"vitC":59,"vitD":0,"calcium":16,"iron":0,"potassium":150,"sodium":1,"b12":0,"folate":24,"b6":0.05,"magnesium":13,"zinc":0.1,"vitE":0.3,"caffeine":0,"group":"fruit"}]},
+        {"name":"Latte","isDrink":true,"grams":250,"items":[{"name":"Latte","grams":250,"kcalPer100g":54,"proteinPer100g":3,"fatPer100g":2.5,"carbsPer100g":4.5,"fiberPer100g":0,"waterMlPer100":88,"vitA":30,"vitC":0,"vitD":0.5,"calcium":110,"iron":0,"potassium":150,"sodium":40,"b12":0.4,"folate":5,"b6":0.04,"magnesium":12,"zinc":0.4,"vitE":0,"caffeine":30,"group":"drink"}]}
         ]}
         Units per 100 g: vitA/vitD/b12/folate = mcg; vitC/calcium/iron/potassium/sodium/b6/magnesium/zinc/vitE = mg.
         caffeine = mg per 100 g/ml: coffee 40, espresso 210, latte 30, energy drink 32, cola 10,
         black tea 20, green tea 12, dark chocolate 60; 0 for anything without caffeine.
+        ${com.fitpal.app.domain.FoodGroups.PROMPT_RULE}
         Estimate every field honestly; use 0 only when truly absent.
     """.trimIndent()
     }
@@ -279,10 +283,11 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
         cheese 37, nuts 4, oil 0), then micros: vitA/vitD/b12/folate in mcg; and
         vitC/calcium/iron/potassium/sodium/b6/magnesium/zinc/vitE in mg; then caffeine in mg
         (coffee 40, espresso 210, latte 30, energy drink 32, cola 10, tea 20; 0 if none).
+        ${com.fitpal.app.domain.FoodGroups.PROMPT_RULE}
         Realistic calorie densities: light soup 25-60, broth 10-30, salad/veg 15-120, fruit 30-90,
         cooked grains/pasta 110-160, lean meat 120-200, cheese/fried 250-450, oil ~880. Never 0 kcal
         for a real food (plain water, black coffee, plain tea and diet/zero drinks ARE 0 kcal); never list cooking water or cooking alcohol as a dish's item. Estimate every field honestly.
-        Example item: {"name":"Crepe","grams":120,"kcalPer100g":220,"proteinPer100g":6,"fatPer100g":8,"carbsPer100g":31,"fiberPer100g":1,"waterMlPer100":0,"vitA":30,"vitC":0,"vitD":1,"calcium":80,"iron":1,"potassium":120,"sodium":150,"b12":0.3,"folate":10,"b6":0.05,"magnesium":12,"zinc":0.5,"vitE":0.4,"caffeine":0}
+        Example item: {"name":"Crepe","grams":120,"kcalPer100g":220,"proteinPer100g":6,"fatPer100g":8,"carbsPer100g":31,"fiberPer100g":1,"waterMlPer100":0,"vitA":30,"vitC":0,"vitD":1,"calcium":80,"iron":1,"potassium":120,"sodium":150,"b12":0.3,"folate":10,"b6":0.05,"magnesium":12,"zinc":0.5,"vitE":0.4,"caffeine":0,"group":"grain"}
 
         "dishCandidates": include ONLY when the food on the plate is a single dish you're genuinely unsure
         about — 2-3 most likely dish names, each {"name","choices":[ choice objects, same rule ]}.
@@ -799,7 +804,7 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
     // ---- The meal planner (docs/redesign/10). Online and on-device get their own prompts, as everywhere. ----
 
     private const val PLAN_ITEM_EXAMPLE =
-        """{"name":"Salmon fillet","grams":150,"unit":"piece","unitGrams":150,"have":true,"kcalPer100g":208,"proteinPer100g":20,"fatPer100g":13,"carbsPer100g":0,"fiberPer100g":0,"waterMlPer100":0,"vitA":40,"vitC":0,"vitD":11,"calcium":9,"iron":0.3,"potassium":363,"sodium":59,"b12":3.2,"folate":25,"b6":0.6,"magnesium":27,"zinc":0.4,"vitE":3.6,"caffeine":0}"""
+        """{"name":"Salmon fillet","grams":150,"unit":"piece","unitGrams":150,"have":true,"kcalPer100g":208,"proteinPer100g":20,"fatPer100g":13,"carbsPer100g":0,"fiberPer100g":0,"waterMlPer100":0,"vitA":40,"vitC":0,"vitD":11,"calcium":9,"iron":0.3,"potassium":363,"sodium":59,"b12":3.2,"folate":25,"b6":0.6,"magnesium":27,"zinc":0.4,"vitE":3.6,"caffeine":0,"group":"fish"}"""
 
     private fun planShape(mealTypes: List<String>) = """
         Reply with ONLY this JSON:
@@ -843,6 +848,7 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
           out. Usually 6-14 steps; never skip preheating, seasoning or resting.
         - Tips: 0-2 swaps or shortcuts.
         - shopping: what to buy for these meals (not what they have), with rough cost when there's a budget.
+        ${com.fitpal.app.domain.FoodGroups.PROMPT_RULE}
         Example item: $PLAN_ITEM_EXAMPLE
 
         ${planShape(mealTypes)}
@@ -871,6 +877,7 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
            high, or °C for the oven), how long, and how to tell it is done. "uses" lists that step's
            ingredients with amounts. "tools" lists the cookware it needs ("Small pot"). Amounts are for one portion. Add "minutes" only for waiting steps (simmer, bake, rest).
         7. Write numbers, not words, in the JSON. Use the exact keys shown.
+        ${com.fitpal.app.domain.FoodGroups.PROMPT_RULE}
         Example item: $PLAN_ITEM_EXAMPLE
 
         ${planShape(mealTypes)}

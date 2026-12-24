@@ -18,6 +18,18 @@ data class MealLogItemWithType(
     val mealName: String? = null
 )
 
+/** One logged item with everything about its meal — FitLand's day facts ([com.fitpal.app.game.DayFacts]). */
+data class LandItemRow(
+    @Embedded val item: MealLogItemEntity,
+    val date: String,
+    val mealType: String,
+    val timestamp: Long,
+    val timeSource: String? = null,
+    val context: String? = null,
+    val feelings: String? = null,
+    val plannedMealId: Long? = null
+)
+
 /** One logged food (name + calories + its day + meal) — for listing what was actually eaten. */
 data class LoggedFoodRow(
     val date: String,
@@ -383,6 +395,15 @@ interface MealLogDao {
         """
     )
     fun getItemsWithTypeForDate(date: String): Flow<List<MealLogItemWithType>>
+
+    /** Every item (water too) of a stretch of days with its meal's time and tags, oldest first — FitLand. */
+    @Query(
+        """SELECT i.*, m.date AS date, m.mealType AS mealType, m.timestamp AS timestamp, m.timeSource AS timeSource,
+           m.context AS context, m.feelings AS feelings, m.plannedMealId AS plannedMealId
+           FROM meal_log_items i JOIN meal_logs m ON i.mealLogId = m.id
+           WHERE m.date BETWEEN :from AND :to ORDER BY m.date, m.timestamp, i.id"""
+    )
+    suspend fun getLandItems(from: String, to: String): List<LandItemRow>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertItems(items: List<MealLogItemEntity>)

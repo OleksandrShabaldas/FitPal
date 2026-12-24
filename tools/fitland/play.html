@@ -1,0 +1,8 @@
+<!DOCTYPE html><meta charset="utf-8"><title>FitLand test bench</title>
+<!-- FitLand in a browser, with made-up days. Serve the project folder (python -m http.server) and open tools/fitland/play.html -->
+<script>
+fetch('/app/src/main/assets/fitland/index.html').then(r => r.text()).then(h => {
+  const v = Date.now(); h = h.replace('<head>', '<head><base href="/app/src/main/assets/fitland/"><script src="/tools/fitland/mock.js?' + v + '"><\/script><style>@font-face{font-family:Fraunces;src:url(/app/src/main/res/font/fraunces_variable.ttf);font-weight:100 900}@font-face{font-family:Inter;src:url(/app/src/main/res/font/inter_variable.ttf);font-weight:100 900}</style>').replace(/\.(js|css)"/g, '.$1?' + v + '"');
+  document.open(); document.write(h); document.close();
+});
+</script>

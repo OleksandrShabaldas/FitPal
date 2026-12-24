@@ -55,6 +55,11 @@ enum class WidgetKind(
     HABIT(
         "habit", R.string.widget_label_habit, R.string.widget_habit_description,
         WidgetTheme.WARM, 250, 120, HabitWidgetProvider::class.java
+    ),
+    /** FitLand (docs/redesign/game/spec.md): a picture of your land as it stands, and what waits there. */
+    LAND(
+        "land", R.string.widget_label_land, R.string.widget_land_description,
+        WidgetTheme.BLUE, 200, 200, LandWidgetProvider::class.java
     );
 
     companion object {

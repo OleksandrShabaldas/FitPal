@@ -3,6 +3,8 @@ package com.fitpal.app.data.repository
 import com.fitpal.app.domain.model.DietaryRuleKind
 import com.fitpal.app.domain.model.Feature
 import com.fitpal.app.domain.model.FeatureSetup
+import com.fitpal.app.domain.model.NavConfig
+import com.fitpal.app.domain.model.NavTab
 import com.fitpal.app.reminder.ReminderManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,14 +32,15 @@ class FeatureSwitches @Inject constructor(
     /** The features that are on right now. */
     val on: Flow<Set<Feature>> = combine(
         settings.fastingSchedule, settings.caffeineSettings, settings.dietaryRules,
-        combine(settings.coachEnabled, settings.plannerEnabled) { c, p -> c to (c && p) }
-    ) { fasting, caffeine, rules, (coach, planner) ->
+        combine(settings.coachEnabled, settings.plannerEnabled, settings.landEnabled) { c, p, l -> Triple(c, c && p, l) }
+    ) { fasting, caffeine, rules, (coach, planner, land) ->
         buildSet {
             if (fasting.enabled) add(Feature.FASTING)
             if (caffeine.enabled) add(Feature.CAFFEINE)
             if (rules.any { it.enabled }) add(Feature.LIMITS)
             if (coach) add(Feature.COACH)
             if (planner) add(Feature.PLANNER)
+            if (land) add(Feature.LAND)
         }
     }
 
@@ -47,6 +50,7 @@ class FeatureSwitches @Inject constructor(
         Feature.LIMITS -> settings.dietaryRules.value.any { it.enabled }
         Feature.COACH -> settings.coachEnabled.value
         Feature.PLANNER -> settings.coachEnabled.value && settings.plannerEnabled.value
+        Feature.LAND -> settings.landEnabled.value
     }
 
     /** The setup as things stand — what a setup sheet starts from. */
@@ -103,6 +107,13 @@ class FeatureSwitches @Inject constructor(
                 if (!settings.coachEnabled.value) { settings.setCoachEnabled(true); reminders.reschedule() }
                 settings.setPlannerEnabled(true)
             }
+            Feature.LAND -> {
+                settings.setLandEnabled(true)
+                // Its tab is the only way in, so a bar without it gets it back if there's room.
+                val bar = settings.navConfig.value
+                val tabs = bar.shownTabs
+                if (NavTab.LAND !in tabs && tabs.size < NavConfig.MAX_TABS) settings.setNavConfig(bar.copy(tabs = tabs.toMutableList().apply { add((size + 1) / 2, NavTab.LAND) }))
+            }
         }
     }
 
@@ -120,6 +131,7 @@ class FeatureSwitches @Inject constructor(
                 reminders.reschedule()
             }
             Feature.PLANNER -> settings.setPlannerEnabled(false)
+            Feature.LAND -> settings.setLandEnabled(false)
         }
     }
 }

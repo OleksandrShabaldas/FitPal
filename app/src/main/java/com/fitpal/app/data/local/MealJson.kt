@@ -107,6 +107,7 @@ object MealJson {
             ing.caffeineMgPer100g?.let { o.put("caf100", it.toDouble()) }
             ing.sourceFoodId?.let { o.put("src", it) }
             if (ing.isDrink) o.put("drink", true)
+            ing.group?.let { o.put("grp", it) }
             arr.put(o)
         }
         return arr.toString()
@@ -144,7 +145,8 @@ object MealJson {
                     ),
                     caffeineMgPer100g = if (o.has("caf100") && !o.isNull("caf100")) o.optDouble("caf100", 0.0).toFloat() else null,
                     sourceFoodId = if (o.has("src") && !o.isNull("src")) o.optInt("src") else null,
-                    isDrink = o.optBoolean("drink", false)
+                    isDrink = o.optBoolean("drink", false),
+                    group = o.optString("grp").ifBlank { null }
                 )
             }
         } catch (e: Exception) {

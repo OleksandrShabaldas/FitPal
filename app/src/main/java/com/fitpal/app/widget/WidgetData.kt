@@ -32,6 +32,13 @@ data class WidgetCaffeine(
     val overLimit: Boolean get() = settings.dailyLimitMg > 0 && todayMg > settings.dailyLimitMg
 }
 
+/** FitLand's widget: the land's own picture (null until the page has drawn one) and how it stands. */
+data class WidgetLand(
+    val on: Boolean,
+    val picture: android.graphics.Bitmap?,
+    val glance: com.fitpal.app.data.repository.LandRepository.Glance?
+)
+
 /**
  * Everything a widget can draw, loaded once per refresh and shared by every placed widget. Today's
  * numbers are the watch's [StatsSnapshot] — built the same way Home builds them — so the widgets,
@@ -47,7 +54,8 @@ data class WidgetData(
     val weightChange30: Float?,
     val goal: FitnessGoal,
     val caffeine: WidgetCaffeine?,
-    val nowMillis: Long
+    val nowMillis: Long,
+    val land: WidgetLand? = null
 ) {
     /** "Still available to eat" — the goal plus what's been burned, minus what's been eaten. */
     val caloriesLeft: Int get() = today.caloriesLeft
@@ -56,7 +64,8 @@ data class WidgetData(
 
     companion object {
         /** Placeholder numbers for previews before anything's been loaded (and for the picker). */
-        fun sample(): WidgetData {
+        /** [landPicture] stands in for the land's own picture (`R.drawable.land_sample`). */
+        fun sample(landPicture: android.graphics.Bitmap? = null): WidgetData {
             val today = LocalDate.now()
             return WidgetData(
                 today = StatsSnapshot(
@@ -75,7 +84,8 @@ data class WidgetData(
                 weightChange30 = -0.8f,
                 goal = FitnessGoal.LOSE_FAT,
                 caffeine = WidgetCaffeine(CaffeineSettings(enabled = true), 96f, 180f, System.currentTimeMillis() + 3 * 3_600_000L, false),
-                nowMillis = System.currentTimeMillis()
+                nowMillis = System.currentTimeMillis(),
+                land = WidgetLand(true, landPicture, com.fitpal.app.data.repository.LandRepository.Glance(tiles = 41, waiting = true, foes = 0, biggest = "Larkhill", rank = "city"))
             )
         }
     }
@@ -87,7 +97,8 @@ class WidgetDataSource @Inject constructor(
     private val statsPublisher: WearStatsPublisher,
     private val mealRepository: MealRepository,
     private val weightRepository: WeightRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val landRepository: com.fitpal.app.data.repository.LandRepository
 ) {
     suspend fun load(kinds: Set<WidgetKind>): WidgetData {
         val today = LocalDate.now()
@@ -130,6 +141,15 @@ class WidgetDataSource @Inject constructor(
             )
         } else null
 
+        val land = if (WidgetKind.LAND in kinds) {
+            val on = settingsRepository.landEnabled.value
+            WidgetLand(
+                on = on,
+                picture = if (on) landRepository.portrait.takeIf { it.exists() }?.let { android.graphics.BitmapFactory.decodeFile(it.path) } else null,
+                glance = if (on) landRepository.glanceNow(today) else null
+            )
+        } else null
+
         return WidgetData(
             today = snapshot,
             fasting = settingsRepository.fastingSchedule.value,
@@ -139,7 +159,8 @@ class WidgetDataSource @Inject constructor(
             weightChange30 = change30,
             goal = settingsRepository.userProfile.value.fitnessGoal,
             caffeine = caffeine,
-            nowMillis = now
+            nowMillis = now,
+            land = land
         )
     }
 }

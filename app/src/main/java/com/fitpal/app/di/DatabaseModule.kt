@@ -72,7 +72,8 @@ object DatabaseModule {
                 FitPalDatabase.MIGRATION_37_38,
                 FitPalDatabase.MIGRATION_38_39,
                 FitPalDatabase.MIGRATION_39_40,
-                FitPalDatabase.MIGRATION_40_41
+                FitPalDatabase.MIGRATION_40_41,
+                FitPalDatabase.MIGRATION_41_42
             )
             .build()
         // TODO: When USDA database is ready, use .createFromAsset("usda_foods.db")
@@ -84,6 +85,9 @@ object DatabaseModule {
 
     @Provides
     fun provideHabitDao(db: FitPalDatabase): com.fitpal.app.data.local.dao.HabitDao = db.habitDao()
+
+    @Provides
+    fun provideLandDao(db: FitPalDatabase): com.fitpal.app.data.local.dao.LandDao = db.landDao()
 
     @Provides
     fun provideMenuScanDao(db: FitPalDatabase): com.fitpal.app.data.local.dao.MenuScanDao = db.menuScanDao()

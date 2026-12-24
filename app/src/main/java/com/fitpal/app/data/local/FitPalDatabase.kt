@@ -45,6 +45,7 @@ import com.fitpal.app.data.local.entity.WeightEntryEntity
         GalleryFoodEntity::class,
         GalleryIngredientEntity::class,
         com.fitpal.app.data.local.entity.HabitEntity::class,
+        com.fitpal.app.data.local.entity.LandEntity::class,
         MealLogEntity::class,
         MealLogItemEntity::class,
         com.fitpal.app.data.local.entity.MenuScanEntity::class,
@@ -54,7 +55,7 @@ import com.fitpal.app.data.local.entity.WeightEntryEntity
         UsdaFoodEntity::class,
         WeightEntryEntity::class
     ],
-    version = 41,
+    version = 42,
     exportSchema = true
 )
 abstract class FitPalDatabase : RoomDatabase() {
@@ -65,6 +66,7 @@ abstract class FitPalDatabase : RoomDatabase() {
     abstract fun foodExtrasDao(): FoodExtrasDao
     abstract fun galleryDao(): GalleryDao
     abstract fun insightsCacheDao(): InsightsCacheDao
+    abstract fun landDao(): com.fitpal.app.data.local.dao.LandDao
     abstract fun mealLogDao(): MealLogDao
     abstract fun nutritionDao(): NutritionDao
     abstract fun plannedMealDao(): PlannedMealDao
@@ -652,6 +654,17 @@ abstract class FitPalDatabase : RoomDatabase() {
         val MIGRATION_40_41 = object : Migration(40, 41) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 // Intentionally empty, see above.
+            }
+        }
+
+        /** v41 -> v42: FitLand's worlds, one row per year (docs/redesign/game/spec.md). */
+        val MIGRATION_41_42 = object : Migration(41, 42) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `lands` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `year` INTEGER NOT NULL, " +
+                        "`state` TEXT NOT NULL, `nextDate` TEXT NOT NULL, `playedDate` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, `endedAt` INTEGER, `picturePath` TEXT)"
+                )
             }
         }
     }

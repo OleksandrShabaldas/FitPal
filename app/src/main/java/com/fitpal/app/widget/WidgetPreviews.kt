@@ -33,7 +33,7 @@ internal object WidgetPreviews {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         if (WidgetPrefs.previewsVersion(context) == BuildConfig.VERSION_CODE) return
         val manager = runCatching { AppWidgetManager.getInstance(context) }.getOrNull() ?: return
-        val data = WidgetData.sample()
+        val data = WidgetData.sample(android.graphics.BitmapFactory.decodeResource(context.resources, com.fitpal.app.R.drawable.land_sample))
         var allPublished = true
         WidgetKind.entries.forEach { kind ->
             val published = runCatching {
