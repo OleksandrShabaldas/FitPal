@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import com.fitpal.app.data.local.dao.DailyNutritionRow
 import com.fitpal.app.data.local.entity.WeightEntryEntity
 import com.fitpal.app.domain.DailyTargets
+import com.fitpal.app.domain.PortionSize
 import com.fitpal.app.domain.model.DetectedFood
 import com.fitpal.app.domain.model.Ingredient
 import com.fitpal.app.domain.model.MealInsights
@@ -89,7 +90,8 @@ class RemoteIngredientEngine @Inject constructor(
             readTimeoutMs = EXTRACTION_READ_TIMEOUT_MS
         )
         onProgress("Reading the AI's answer…")
-        return FoodJsonParser.parseVisionResult(raw)
+        // A weight in the user's note is exact; measuring the photo would only move it away again.
+        return FoodJsonParser.parseVisionResult(raw, measure = !PortionSize.statesWeight(note))
     }
 
     override suspend fun identifyDish(

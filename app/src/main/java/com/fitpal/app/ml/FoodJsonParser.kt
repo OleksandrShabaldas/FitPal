@@ -1,6 +1,7 @@
 package com.fitpal.app.ml
 
 import android.graphics.RectF
+import com.fitpal.app.domain.PortionSize
 import com.fitpal.app.domain.model.CoachingTip
 import com.fitpal.app.domain.model.DetectedFood
 import com.fitpal.app.domain.model.ChoiceGroup
@@ -96,7 +97,7 @@ object FoodJsonParser {
     /** Whether a reply carries a "choices" key at all — an empty list counts (Edit with AI, #8). */
     fun hasChoicesKey(raw: String): Boolean = Regex("\"choices\"\\s*:").containsMatchIn(raw)
 
-    fun parseFoods(raw: String): List<DetectedFood> {
+    fun parseFoods(raw: String, measure: Boolean = false): List<DetectedFood> {
         val json = extractJsonObject(raw)
 
         val bareItems = json?.optJSONArray("items")
@@ -104,7 +105,7 @@ object FoodJsonParser {
             return (0 until bareItems.length())
                 .mapNotNull { bareItems.optJSONObject(it) }
                 .mapNotNull { obj ->
-                    parseIngredientObject(obj)?.let {
+                    parseIngredientObject(obj, measure)?.let {
                         val drink = drinkFlag(obj, it.name)
                         buildFood(it.name, it.grams, withDrinkWater(listOf(it), drink), emptyList(), drink)
                     }
@@ -115,7 +116,7 @@ object FoodJsonParser {
             ?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }
             ?: salvageArrayObjects(raw)
 
-        return allFoodObjects(raw, foodObjects).mapNotNull { foodFromObject(it) }
+        return allFoodObjects(raw, foodObjects).mapNotNull { foodFromObject(it, measure) }
     }
 
     /**
@@ -155,9 +156,12 @@ object FoodJsonParser {
      * Parse the richer ONLINE vision reply ({"foods":[...],"dishCandidates":[...]}): the confident
      * plate decomposition, plus — only when the plate is one ambiguous dish — 2-3 candidate dishes
      * to pick from. Each candidate re-names the same ingredients and carries its own choices.
+     *
+     * With [measure] the weights come from the sizes the model gave ([com.fitpal.app.domain.PortionSize]);
+     * off when the user's note already says the weight.
      */
-    fun parseVisionResult(raw: String): VisionResult {
-        val foods = parseFoods(raw)
+    fun parseVisionResult(raw: String, measure: Boolean = true): VisionResult {
+        val foods = parseFoods(raw, measure)
         val json = extractJsonObject(raw)
         val arr = json?.optJSONArray("dishCandidates")
         val candidates = mutableListOf<DetectedFood>()
@@ -479,13 +483,13 @@ object FoodJsonParser {
 
     // ========================== HELPERS ==========================
 
-    private fun foodFromObject(obj: JSONObject): DetectedFood? {
+    private fun foodFromObject(obj: JSONObject, measure: Boolean = false): DetectedFood? {
         val name = obj.optString("name").trim()
-        var ingredients = parseIngredientArray(
-            obj.optJSONArray("items") ?: obj.optJSONArray("ingredients")
-        )
+        val items = obj.optJSONArray("items") ?: obj.optJSONArray("ingredients")
+        var ingredients = parseIngredientArray(items, measure)
+        if (measure && ingredients.isNotEmpty()) ingredients = weighedAsOne(obj, name, items, ingredients)
         if (ingredients.isEmpty()) {
-            parseIngredientObject(obj)?.let { ing ->
+            parseIngredientObject(obj, measure)?.let { ing ->
                 ingredients = listOf(if (name.isNotEmpty()) ing.copy(name = name) else ing)
             }
         }
@@ -499,7 +503,8 @@ object FoodJsonParser {
         val finalIngredients = withDrinkWater(ingredients, drink)
         return buildFood(
             label = label,
-            grams = obj.optDouble("grams", 0.0).toFloat(),
+            // The model's own total no longer fits once its items were measured: 0 = add them up.
+            grams = if (measure) 0f else obj.optDouble("grams", 0.0).toFloat(),
             ingredients = finalIngredients,
             choices = parseChoices(obj.optJSONArray("choices"), finalIngredients),
             isDrink = drink
@@ -623,22 +628,49 @@ object FoodJsonParser {
         isDrink = isDrink
     )
 
-    private fun parseIngredientArray(items: JSONArray?): List<Ingredient> {
+    /**
+     * A mixed dish (soup, stew, pasta in sauce) is measured as a whole, and its items only say how it splits:
+     * they're all scaled to the dish's measured weight. Not when every item has a size of its own.
+     */
+    private fun weighedAsOne(dish: JSONObject, name: String, items: JSONArray?, ingredients: List<Ingredient>): List<Ingredient> {
+        val size = parseSize(dish) ?: return ingredients
+        val objects = items?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+        if (objects.isNotEmpty() && objects.all { parseSize(it) != null }) return ingredients
+        val now = ingredients.sumOf { it.grams.toDouble() }.toFloat()
+        if (now <= 0f) return ingredients
+        // A mix isn't as airy as the bread in its name: "Chicken soup with bread" weighs what soup does.
+        val food = if (ingredients.size == 1) name else ""
+        val factor = PortionSize.combine(now, PortionSize.weigh(food, size)) / now
+        return ingredients.map { it.withGrams(it.grams * factor) }
+    }
+
+    /** `"size":{"n":3,"form":"slab","cm":[8,5,1],"gPerMl":0.25}`, or null when it's missing or can't be right. */
+    private fun parseSize(obj: JSONObject): PortionSize.Size? {
+        val size = obj.optJSONObject("size") ?: return null
+        val cm = size.optJSONArray("cm")?.let { a -> (0 until a.length()).map { a.optDouble(it, Double.NaN).toFloat() } } ?: return null
+        val pieces = optNumOrNull(size, "n", "pieces", "count") ?: 1f
+        return PortionSize.size(pieces, size.optString("form"), cm, optNumOrNull(size, "gPerMl", "density"))
+    }
+
+    private fun parseIngredientArray(items: JSONArray?, measure: Boolean = false): List<Ingredient> {
         if (items == null) return emptyList()
         val result = mutableListOf<Ingredient>()
         for (i in 0 until items.length()) {
             val obj = items.optJSONObject(i) ?: continue
-            parseIngredientObject(obj)?.let { result.add(it) }
+            parseIngredientObject(obj, measure)?.let { result.add(it) }
         }
         return result
     }
 
-    private fun parseIngredientObject(obj: JSONObject): Ingredient? {
+    private fun parseIngredientObject(obj: JSONObject, measure: Boolean = false): Ingredient? {
         val name = obj.optString("name").trim()
         if (name.isEmpty()) return null
         // Use the model's weight, or a realistic per-food default when it's missing — a flat 100 g
         // silently mis-sizes things like one egg (≈50 g) or a slice of bread (≈30 g).
-        val grams = optNum(obj, "grams").let { if (it <= 0f) defaultServingGrams(name) else it }
+        val guess = optNum(obj, "grams")
+        val size = if (measure) parseSize(obj) else null
+        val grams = if (size != null) PortionSize.combine(guess, PortionSize.weigh(name, size))
+            else if (guess <= 0f) defaultServingGrams(name) else guess
         // Accept the variety of keys a small model might emit, and ignore non-numeric
         // placeholders (e.g. "<kcal>") which would read as 0.
         val protein = optNum(obj, "proteinPer100g", "protein")

@@ -213,9 +213,10 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
         INCLUDING sauces, creams, syrups, toppings and garnishes (for example whipped cream,
         caramel or chocolate sauce, jam, ice cream, nuts, fruit). List EACH separate thing as its
         OWN entry in "foods". Describe only what is visibly present - do NOT invent foods that are
-        not in the picture. If a coin, bank card or fork is visible, use it for SCALE to judge real
-        portion sizes (a bank card is 8.6 cm wide, a typical fork ≈19 cm long, a 1-euro/quarter coin
-        ≈2.4 cm across).
+        not in the picture. "grams" is the weight of what is REALLY there, never a standard serving:
+        count the pieces and judge how big and how high each one is next to the plate and cutlery (a
+        fork is ≈19 cm long, a dinner plate 25-28 cm, a bank card 8.6 cm, a 1-euro coin 2.3 cm). A thin
+        slice of bread is 10-15 g, a heaped dinner plate 600-900 g.
         Mark drinks with "isDrink":true (measured in ml); solid foods use "isDrink":false.
         Anything that is drunk — water, coffee, tea, juice, soda, energy drinks, milk, kefir, smoothies, shakes (protein shakes too), beer, wine, cocktails — is a DRINK: "isDrink":true, amount in ml. A glass, cup, bottle or can of ANY drink you can
         see — plain water, beer and wine included — is its OWN entry in "foods", never folded into a dish.
@@ -265,9 +266,30 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
         return noteLine + """
         Identify every food and drink in this photo, including sauces, creams, syrups, toppings and
         garnishes. Describe only what's visibly present. Reply with ONLY this JSON:
-        {"foods":[...],"dishCandidates":[...]}
+        {"scale":"...","foods":[...],"dishCandidates":[...]}
 
-        Each food is one DISH: {"name","isDrink","grams","items":[ item objects ],"choices":[]}.
+        MEASURE FIRST. Portions in photos are often far from a standard serving, so never assume one.
+        - "scale", one short sentence: the thing in the photo whose real size you know best, and what that
+          makes the plate or bowl ("fork 19 cm, so the plate is 26 cm"). Usual sizes: fork 19 cm, knife 21,
+          tablespoon 19, teaspoon 14, bank card 8.6, 1-euro coin 2.3, drinks can 6.6 wide and 12 tall, mug 8
+          wide, dinner plate 25-28, side plate 17-20, bowl 14-18, an adult palm 8-9 wide. In an angled photo
+          the near side looks bigger than the far side.
+        - "size", for each item you can see by itself, BEFORE its grams:
+          {"n":<how many pieces were eaten; 0.5 when the user ate half>,"form":"<one of the forms>",
+          "cm":[length,width,height or thickness of ONE piece],"gPerMl":<its density as served, air included:
+          bread 0.25, leaves 0.1, cooked rice 0.75, meat 1.05, soup 1>}
+          Forms: slab (slice of bread, cheese, steak), round (disc, patty, sausage, stick), ball (egg, fruit,
+          potato), heap (food piled on a plate; height = its highest point), bowl (food filling a bowl:
+          across the food's surface and how deep it is), glass (the drink itself: width twice, then its height).
+          Count pieces that overlap or hide each other, and judge the height from the side you can see.
+        - Parts mixed together (soup, stew, salad, pasta in sauce, porridge) can't be measured one by one: put
+          one "size" on the DISH instead and leave it out of its items; their grams then only say how it splits.
+        - Leave "size" out when the pack or the user's context tells the weight (use that weight), and for oil
+          and sauces soaked into the food.
+        - "grams" is the weight that follows from the size: what is really there, never a standard serving. A
+          slice of bread can be 10 g or 60 g, a plate of food 200 g or 900 g.
+
+        Each food is one DISH: {"name","isDrink","size" (mixed dishes only),"grams","items":[ item objects ],"choices":[]}.
         - A dish is what you'd order or serve on its own: a main, a side (fries, rice, a side salad), a
           dessert, a bread basket. Fish and chips with a side salad = two foods, "Fish and chips" and
           "Side salad". Foods sharing one bowl or plate that are eaten together (a cottage cheese bowl with
@@ -298,9 +320,8 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
           when the rice is clearly white). Only what is commonly used in exactly this dish.
         - Mark drinks "isDrink":true (ml); solids false (g). Anything that is drunk — water, coffee, tea, juice, soda, energy drinks, milk, kefir, smoothies, shakes (protein shakes too), beer, wine, cocktails — is a DRINK: "isDrink":true, amount in ml. Every drink
           you can see (plain water, beer and wine too) is its OWN food — never part of a dish.
-        - Use any fork/coin/bank card in shot for SCALE (a bank card is 8.6 cm wide) to judge real portions.
 
-        Each item object, all per 100 g/ml: name, grams (this item's own weight), kcalPer100g,
+        Each item object: name, size (never in a choice's options), grams (this item's own weight), then per 100 g/ml: kcalPer100g,
         proteinPer100g, fatPer100g, carbsPer100g, fiberPer100g, waterMlPer100 (water 100, cola 89,
         juice 85, milk 88, most fruit/veg 80-96, soup 88-92, cooked grains 65-70, bread 35,
         cheese 37, nuts 4, oil 0), then micros: vitA/vitD/b12/folate in mcg; and
@@ -310,7 +331,7 @@ options, as item objects]}. Drop a group the correction settles; [] if nothing i
         Realistic calorie densities: light soup 25-60, broth 10-30, salad/veg 15-120, fruit 30-90,
         cooked grains/pasta 110-160, lean meat 120-200, cheese/fried 250-450, oil ~880. Never 0 kcal
         for a real food (plain water, black coffee, plain tea and diet/zero drinks ARE 0 kcal); never list cooking water or cooking alcohol as a dish's item. Estimate every field honestly.
-        Example item: {"name":"Crepe","grams":120,"kcalPer100g":220,"proteinPer100g":6,"fatPer100g":8,"carbsPer100g":31,"fiberPer100g":1,"waterMlPer100":0,"vitA":30,"vitC":0,"vitD":1,"calcium":80,"iron":1,"potassium":120,"sodium":150,"b12":0.3,"folate":10,"b6":0.05,"magnesium":12,"zinc":0.5,"vitE":0.4,"caffeine":0,"group":"grain"}
+        Example item: {"name":"Crepe","size":{"n":2,"form":"round","cm":[20,20,0.3],"gPerMl":0.65},"grams":122,"kcalPer100g":220,"proteinPer100g":6,"fatPer100g":8,"carbsPer100g":31,"fiberPer100g":1,"waterMlPer100":0,"vitA":30,"vitC":0,"vitD":1,"calcium":80,"iron":1,"potassium":120,"sodium":150,"b12":0.3,"folate":10,"b6":0.05,"magnesium":12,"zinc":0.5,"vitE":0.4,"caffeine":0,"group":"grain"}
 
         "dishCandidates": include ONLY when the food on the plate is a single dish you're genuinely unsure
         about — 2-3 most likely dish names, each {"name","choices":[ choice objects, same rule ]}.
