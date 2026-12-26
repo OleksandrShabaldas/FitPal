@@ -62,6 +62,9 @@ object HomeWifi {
         return x == y
     }
 
+    /** On one of the [saved] networks? */
+    fun isHome(current: String?, saved: List<String>): Boolean = saved.any { sameNetwork(current, it) }
+
     fun clean(raw: String?): String? {
         val s = raw?.trim()?.removeSurrounding("\"")?.trim() ?: return null
         if (s.isEmpty() || s.equals(WifiManager.UNKNOWN_SSID.removeSurrounding("\""), ignoreCase = true) || s == "<unknown ssid>") return null

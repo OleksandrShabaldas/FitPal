@@ -13,9 +13,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,7 +53,8 @@ import kotlinx.coroutines.launch
 /**
  * The weigh-in reminder's "Only when I'm home" (spec 20 §3, the user's picks: by the Wi-Fi name, at the reminder time
  * only, and it replaces the day picker). Turning it on explains why Android wants location "all the time", asks for it,
- * then remembers the network the phone is on. A missing permission or location being off is shown with a fix, since the
+ * then remembers the network the phone is on. More networks can be added the same way, each while on it (two routers, a
+ * second home); being on any of them counts. The last one can't be removed: turn the switch off for that. A missing permission or location being off is shown with a fix, since the
  * reminder then stays quiet.
  */
 @Composable
@@ -55,23 +62,33 @@ internal fun HomeWifiRow(viewModel: SettingsViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val on by viewModel.weighInWifiOnly.collectAsStateWithLifecycle()
-    val ssid by viewModel.weighInWifiSsid.collectAsStateWithLifecycle()
+    val networks by viewModel.weighInWifis.collectAsStateWithLifecycle()
     var explain by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var adding by remember { mutableStateOf(false) } // "Add this Wi-Fi" was tapped, not just the switch or a fix
     // Re-read permissions and location when coming back from the system's settings.
     var tick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tick++ }
     val problem = remember(tick, on) { if (on) HomeWifi.problem(context) else null }
 
-    // Remember the network the phone is on now, and switch on.
+    // Switch on. The network the phone is on now joins the list when asked for, or when the list is still empty.
     fun takeCurrentNetwork() {
+        if (!adding && networks.isNotEmpty()) {
+            viewModel.setWeighInWifi(true)
+            tick++
+            return
+        }
+        adding = false
         scope.launch {
             val current = HomeWifi.currentSsid(context)
             if (current == null) {
-                message = if (!HomeWifi.locationOn(context)) "Turn on location, then try again." else "Connect to your home Wi-Fi first, then try again."
+                message = if (!HomeWifi.locationOn(context)) "Turn on location, then try again." else "Connect to the Wi-Fi you want to add, then try again."
             } else {
                 message = null
-                viewModel.setWeighInWifi(true, current)
+                val saved = viewModel.weighInWifis.value
+                note = if (HomeWifi.isHome(current, saved)) "$current is already on your list. Connect to another one to add it." else null
+                viewModel.setWeighInWifi(true, saved + current)
             }
             tick++
         }
@@ -84,6 +101,7 @@ internal fun HomeWifiRow(viewModel: SettingsViewModel) {
                 background.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
             } else takeCurrentNetwork()
         } else {
+            adding = false
             message = "Without location permission FitPal can't see your Wi-Fi name."
         }
     }
@@ -102,29 +120,45 @@ internal fun HomeWifiRow(viewModel: SettingsViewModel) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Only when I'm home", style = MaterialTheme.typography.bodyLarge)
-                Text("On the Wi-Fi where your scale is", style = MaterialTheme.typography.bodySmall, color = CreamMuted)
+                Text("On any Wi-Fi you add here", style = MaterialTheme.typography.bodySmall, color = CreamMuted)
             }
             Spacer(Modifier.width(12.dp))
             FpSwitch(checked = on, onCheckedChange = { want ->
                 message = null
+                note = null
+                adding = false
                 if (!want) viewModel.setWeighInWifi(false)
                 else if (HomeWifi.problem(context) == null) takeCurrentNetwork()
                 else explain = true
             })
         }
         if (on) {
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Home network: ${ssid ?: "not set"}", style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                )
-                Text(
-                    "Use this Wi-Fi", style = MaterialTheme.typography.labelLarge, color = GoldLight,
-                    modifier = Modifier.clip(CircleShape).clickable { if (problem == null) takeCurrentNetwork() else askPermissions() }.padding(8.dp)
-                )
+            Column(Modifier.padding(top = 6.dp)) {
+                networks.forEach { name ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            name, style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                        )
+                        if (networks.size > 1) {
+                            IconButton(onClick = { note = null; viewModel.setWeighInWifi(true, networks - name) }, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.Default.Close, contentDescription = "Remove $name", tint = CreamMuted, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
             }
             Text(
-                "Reminds you at your time if you're on it, every day; not home = no reminder that day.",
+                "+ Add the Wi-Fi I'm on now", style = MaterialTheme.typography.labelLarge, color = GoldLight,
+                modifier = Modifier.clip(CircleShape).clickable {
+                    note = null
+                    adding = true
+                    if (problem == null) takeCurrentNetwork() else askPermissions()
+                }.padding(vertical = 10.dp)
+            )
+            note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = CreamMuted, modifier = Modifier.padding(bottom = 6.dp)) }
+            Text(
+                "Reminds you at your time if you're on one of them, every day. Not on any = no reminder that day.",
                 style = MaterialTheme.typography.bodySmall, color = CreamMuted
             )
             problem?.let { p ->
@@ -145,7 +179,7 @@ internal fun HomeWifiRow(viewModel: SettingsViewModel) {
                                 HomeWifi.Problem.NO_BACKGROUND_PERMISSION -> context.startActivity(
                                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                                 )
-                                HomeWifi.Problem.NO_PERMISSION -> askPermissions()
+                                HomeWifi.Problem.NO_PERMISSION -> { adding = false; askPermissions() }
                             }
                         }.padding(8.dp)
                     )
@@ -164,7 +198,7 @@ internal fun HomeWifiRow(viewModel: SettingsViewModel) {
             )
             Text(
                 "FitPal reads the network's name and nothing else: never where you are. Be on your home Wi-Fi now, so it can " +
-                    "remember it.",
+                    "remember it. You can add more later.",
                 style = MaterialTheme.typography.bodyMedium, color = CreamMuted
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

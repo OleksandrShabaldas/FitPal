@@ -593,15 +593,23 @@ class SettingsRepository @Inject constructor(
 
     // ---- Weigh-in only on home Wi-Fi (spec 20 §3). Device-specific, like the reminders: not in the backup. ----
     private val _weighInWifiOnly = MutableStateFlow(prefs.getBoolean(KEY_WEIGH_IN_WIFI_ONLY, false))
-    /** On: the weigh-in reminder fires every day at its time, but only while on [weighInWifiSsid]; the days are ignored. */
+    /** On: the weigh-in reminder fires every day at its time, but only while on one of [weighInWifis]; the days are ignored. */
     val weighInWifiOnly: StateFlow<Boolean> = _weighInWifiOnly
-    private val _weighInWifiSsid = MutableStateFlow(prefs.getString(KEY_WEIGH_IN_WIFI_SSID, null))
-    val weighInWifiSsid: StateFlow<String?> = _weighInWifiSsid
+    private val _weighInWifis = MutableStateFlow(readWeighInWifis())
+    /** The Wi-Fi names that count as home, in the order they were added. */
+    val weighInWifis: StateFlow<List<String>> = _weighInWifis
 
-    fun setWeighInWifi(on: Boolean, ssid: String? = _weighInWifiSsid.value) {
-        prefs.edit().putBoolean(KEY_WEIGH_IN_WIFI_ONLY, on).putString(KEY_WEIGH_IN_WIFI_SSID, ssid).apply()
+    /** Before 2.23.3 there was one network, under its own key: it becomes the first of the list. */
+    private fun readWeighInWifis(): List<String> {
+        val raw = prefs.getString(KEY_WEIGH_IN_WIFIS, null) ?: return listOfNotNull(prefs.getString(KEY_WEIGH_IN_WIFI_SSID, null))
+        return runCatching { JSONArray(raw).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
+    }
+
+    fun setWeighInWifi(on: Boolean, networks: List<String> = _weighInWifis.value) {
+        val list = networks.distinct()
+        prefs.edit().putBoolean(KEY_WEIGH_IN_WIFI_ONLY, on).putString(KEY_WEIGH_IN_WIFIS, JSONArray(list).toString()).apply()
         _weighInWifiOnly.value = on
-        _weighInWifiSsid.value = ssid
+        _weighInWifis.value = list
     }
 
     private val _caffeinePlannerOpen = MutableStateFlow(prefs.getBoolean(KEY_CAFFEINE_PLANNER_OPEN, true))
@@ -1415,7 +1423,8 @@ class SettingsRepository @Inject constructor(
         private const val KEY_HABIT_BEFORE_MEAL = "habit_before_meal"
         private const val KEY_HABIT_NOTIF_DAY = "habit_notif_day"
         private const val KEY_BODY_COMP_PROMPT_HIDDEN = "body_comp_prompt_hidden"
-        private const val KEY_WEIGH_IN_WIFI_SSID = "weigh_in_wifi_ssid"
+        private const val KEY_WEIGH_IN_WIFI_SSID = "weigh_in_wifi_ssid" // one network, before 2.23.3
+        private const val KEY_WEIGH_IN_WIFIS = "weigh_in_wifis"
         private const val KEY_MAINTENANCE_WITH_ACTIVITY = "maintenance_with_activity"
         // "hero_drawer_open" (the drawer's open/closed state) is no longer read — the strip replaced it.
         private const val KEY_HOME_STRIP_BIGGER = "home_strip_bigger"

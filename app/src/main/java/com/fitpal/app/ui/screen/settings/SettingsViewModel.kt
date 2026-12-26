@@ -128,10 +128,10 @@ class SettingsViewModel @Inject constructor(
 
     // ---- Weigh-in only on home Wi-Fi (spec 20 §3) ----
     val weighInWifiOnly: StateFlow<Boolean> = settingsRepository.weighInWifiOnly
-    val weighInWifiSsid: StateFlow<String?> = settingsRepository.weighInWifiSsid
+    val weighInWifis: StateFlow<List<String>> = settingsRepository.weighInWifis
 
-    fun setWeighInWifi(on: Boolean, ssid: String? = settingsRepository.weighInWifiSsid.value) {
-        settingsRepository.setWeighInWifi(on, ssid)
+    fun setWeighInWifi(on: Boolean, networks: List<String> = settingsRepository.weighInWifis.value) {
+        settingsRepository.setWeighInWifi(on, networks)
         reminderManager.reschedule()
     }
 
